@@ -36,7 +36,7 @@
     "abiVersion": { "type": "string" },
     "minAbiMinor": { "type": "integer", "minimum": 0 },
     "maxAbiMinor": { "type": "integer", "minimum": 0 },
-    "runtime": { "type": "string", "enum": ["d1", "declarative", "d2", "process"] },
+    "runtime": { "type": "string", "enum": ["d1", "declarative", "d2", "process", "d3", "native"] },
     "detailKind": { "type": "string", "enum": ["service", "card", "window", "fullCard", "full_card", "page"] },
     "defaultEnabled": { "type": "boolean" },
     "nativeBridge": {
@@ -74,6 +74,15 @@
         "idleTimeoutSec": { "type": "integer", "minimum": 5, "maximum": 600, "description": "空闲自动退出秒数，默认 60，范围 5～600。" },
         "handshakeTimeoutMs": { "type": "integer" },
         "requestTimeoutMs": { "type": "integer" }
+      }
+    },
+    "d3": {
+      "type": "object",
+      "required": ["entry"],
+      "properties": {
+        "entry": { "type": "string", "description": "插件目录内的相对 .dll 动态库路径。" },
+        "abiVersion": { "type": "integer", "const": 1, "description": "D3 原生插件 ABI 版本，当前必须为 1。" },
+        "permissionPrompt": { "type": "string", "maxLength": 300 }
       }
     }
   }

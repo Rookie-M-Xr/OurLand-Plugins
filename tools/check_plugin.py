@@ -24,7 +24,7 @@ MAX_EXTRACTED_BYTES = 64 * 1024 * 1024
 MAX_FILE_COUNT = 500
 PLUGIN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
 SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$")
-VALID_RUNTIMES = {"d1", "declarative", "d2", "process"}
+VALID_RUNTIMES = {"d1", "declarative", "d2", "process", "d3", "native"}
 VALID_DETAIL_KINDS = {"service", "card", "window", "fullcard", "full_card", "page"}
 VALID_SETTING_TYPES = {"string", "number", "boolean", "select", "secret"}
 
@@ -138,7 +138,7 @@ def check_manifest_obj(
     # 4. runtime / detailKind
     runtime = str(obj.get("runtime", "")).strip().lower()
     if runtime not in VALID_RUNTIMES:
-        errors.append(f"未知 runtime（仅支持 d1 / d2）: {runtime!r}")
+        errors.append(f"未知 runtime（仅支持 d1 / d2 / d3）: {runtime!r}")
 
     detail = str(obj.get("detailKind", "")).strip().lower()
     if not detail and isinstance(obj.get("detail"), dict):
@@ -198,6 +198,22 @@ def check_manifest_obj(
             elif plugin_root.exists() and not (plugin_root / exe).exists():
                 warnings.append(f"源码目录尚未编译生成 {exe}（打包分发前请先编译）")
             prompt = str(d2.get("permissionPrompt", obj.get("permissionPrompt", ""))).strip()
+            if len(prompt) > 300:
+                warnings.append(f"permissionPrompt 超过 300 字（当前 {len(prompt)} 字），宿主将截断")
+    elif runtime in {"d3", "native"}:
+        d3 = obj.get("d3", {})
+        if not isinstance(d3, dict):
+            errors.append("d3 必须是对象")
+        else:
+            entry = str(d3.get("entry", "")).strip()
+            if not entry or not is_safe_rel_path(entry):
+                errors.append(f"d3.entry 必须为合法相对路径: {entry!r}")
+            elif plugin_root.exists() and not (plugin_root / entry).exists():
+                warnings.append(f"源码目录尚未编译生成 {entry}（打包分发前请先编译）")
+            abi_ver = d3.get("abiVersion", 1)
+            if abi_ver != 1:
+                errors.append(f"不支持的 d3.abiVersion（当前宿主支持 1）: {abi_ver!r}")
+            prompt = str(d3.get("permissionPrompt", obj.get("permissionPrompt", ""))).strip()
             if len(prompt) > 300:
                 warnings.append(f"permissionPrompt 超过 300 字（当前 {len(prompt)} 字），宿主将截断")
 

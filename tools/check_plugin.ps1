@@ -135,8 +135,8 @@ function Test-OnePluginDir([string]$dirPath) {
     }
 
     $rt = ([string]$obj.runtime).Trim().ToLowerInvariant()
-    if ($rt -notin @("d1", "declarative", "d2", "process")) {
-        $errs.Add("未知 runtime（仅支持 d1 / d2）: '$rt'")
+    if ($rt -notin @("d1", "declarative", "d2", "process", "d3", "native")) {
+        $errs.Add("未知 runtime（仅支持 d1 / d2 / d3）: '$rt'")
     }
 
     $detail = ([string]$obj.detailKind).Trim().ToLowerInvariant()
@@ -161,6 +161,16 @@ function Test-OnePluginDir([string]$dirPath) {
             $errs.Add("d2.executable 路径非法: '$exe'")
         } elseif (-not (Test-Path (Join-Path $dirPath $exe))) {
             $warns.Add("尚未编译生成 $exe（打包分发前请先编译）")
+        }
+    } elseif ($rt -in @("d3", "native")) {
+        $entry = ([string]$obj.d3.entry).Trim()
+        if (-not (Test-SafeRelPath $entry)) {
+            $errs.Add("d3.entry 路径非法: '$entry'")
+        } elseif (-not (Test-Path (Join-Path $dirPath $entry))) {
+            $warns.Add("尚未编译生成 $entry（打包分发前请先编译）")
+        }
+        if ($null -ne $obj.d3.abiVersion -and [int]$obj.d3.abiVersion -ne 1) {
+            $errs.Add("不支持的 d3.abiVersion（当前宿主支持 1）: $($obj.d3.abiVersion)")
         }
     }
 

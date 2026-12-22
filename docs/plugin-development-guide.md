@@ -27,7 +27,7 @@
   - 允许根目录直接包含 `plugin.json`，或单层子目录包含 `plugin.json`。
 - **插件管理页**：每张插件卡片左侧为插件名与信息区（介绍、版本号、发行时间、发行人），右侧上方为启用开关，下方为操作按钮（设置、预览、撤销授权、卸载）。
   - **卸载**：任意插件（包括官方默认插件与内置示例插件）都可以卸载。卸载会二次确认，然后停用插件、停止运行（含强制结束 D2 子进程）、清理配置与已保存密钥并删除插件目录。已卸载的官方/示例插件不会在重启后自动恢复，可通过「导入文件夹」或「导入 .zip」重新安装。
-  - **撤销授权**：已授权的 D2 独立进程插件卡片上提供「撤销授权」按钮，点击后停用插件并清除运行授权，下次启用时需重新确认权限。
+  - **撤销授权**：已授权的第三方 D2 独立进程与 D3 原生动态库插件卡片上提供「撤销授权」按钮，点击后停用并卸载插件、清除运行授权，下次启用时需重新确认权限。
 
 ---
 
@@ -48,7 +48,7 @@
 - **必填字段**：
   - `id`：正则 `^[a-z0-9][a-z0-9._-]{1,63}$`，不含 `..`；
   - `name`：非空显示名，**最多 16 个 Unicode 字符**。插件管理卡片标题单行显示、不换行，超过 16 个字符时宿主拒绝加载并提示「插件 name 超过 16 个字符」；
-  - `runtime`：`"d1"` 或 `"d2"`；
+  - `runtime`：`"d1"`、`"d2"` 或 `"d3"`（原生动态库 `.dll`）；
   - `apiVersion`：整数，当前必须为 `1`（对应宿主 `kPluginApiVersion`）。
 - **推荐/扩展字段**：
   - `version`（SemVer，默认 `"0.1.0"`）、`author`（发行人，显示在插件管理卡片元信息行）、`description`、`icon`（安全相对 PNG 路径）、`license`、`repository`、`homepage`；
@@ -57,6 +57,11 @@
   - `minHostVersion`（如 `"1.2.2"`，宿主启动解析时强制比对）；
   - `detailKind`、`extensionPoints`（如 `["card","capsuleToast","capsuleSlot"]`）、`permissions`；
   - `settings`：声明式配置项数组，支持 `string` / `number` / `boolean` / `select` / `secret`。
+- **D3 专属字段（`d3` 对象，适用于 `runtime: "d3"`）**：
+  - `entry`：插件目录内合法相对 `.dll` 路径（如 `"ourland-pomodoro.dll"`）；
+  - `abiVersion`：D3 原生 ABI 版本，当前必须为 `1`；
+  - `permissionPrompt`（可选，最多 300 字）：第三方 D3 插件首次加载或 SHA-256 变化时展示在高风险授权弹窗中的补充说明。
+  - **导出 C 符号要求**：须实现 `sdk/include/ourland/NativePluginInterface.h` 定义的 `ourland_d3_abi_version()`、`ourland_d3_qt_version()`（需与宿主 Qt 主次版本一致）、`ourland_d3_create_plugin()`、`ourland_d3_destroy_plugin()`。
 - **D2 专属字段（`d2` 对象）**：
   - `executable`：插件目录内合法相对路径（如 `"my-plugin.exe"`）；
   - `args`：启动参数字符串数组；
