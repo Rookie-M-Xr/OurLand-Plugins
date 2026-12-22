@@ -59,7 +59,7 @@
   - `settings`：声明式配置项数组，支持 `string` / `number` / `boolean` / `select` / `secret`。
 - **D3 专属字段（`d3` 对象，适用于 `runtime: "d3"`）**：
   - `entry`：插件目录内合法相对 `.dll` 路径（如 `"ourland-pomodoro.dll"`）；
-  - `abiVersion`：D3 原生 ABI 版本，当前必须为 `1`；
+  - `abiVersion`：D3 原生 ABI 版本，当前必须为 `3`；
   - `permissionPrompt`（可选，最多 300 字）：第三方 D3 插件首次加载或 SHA-256 变化时展示在高风险授权弹窗中的补充说明。
   - **导出 C 符号要求**：须实现 `sdk/include/ourland/NativePluginInterface.h` 定义的 `ourland_d3_abi_version()`、`ourland_d3_qt_version()`（需与宿主 Qt 主次版本一致）、`ourland_d3_create_plugin()`、`ourland_d3_destroy_plugin()`。
 - **D2 专属字段（`d2` 对象）**：

@@ -55,7 +55,7 @@
   ],
   "d3": {
     "entry": "ourland-perf.dll",
-    "abiVersion": 2,
+    "abiVersion": 3,
     "permissionPrompt": "启用后将加载官方设备性能看板原生动态库（D3），在展开大卡中实时展示硬件性能趋势与进程占用。"
   }
 }

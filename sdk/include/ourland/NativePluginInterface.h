@@ -30,7 +30,7 @@ class QWidget;
 
 namespace OurLandNative {
 
-inline constexpr uint32_t kNativePluginAbiVersion = 2;
+inline constexpr uint32_t kNativePluginAbiVersion = 3;
 
 struct NativeMenuAction {
     QString id;
@@ -103,6 +103,9 @@ public:
                              const QRect &anchorRect = QRect()) = 0;
     virtual void hideTooltip() = 0;
     virtual QWidget *hostWidget() const { return nullptr; }
+    // Extended generic helpers (ABI v3): prevent host auto-collapse while a plugin
+    // shows child popups or runs an OS modal drag-out loop.
+    virtual void setHostInteractionLock(bool locked) { Q_UNUSED(locked); }
 };
 
 class INativePlugin {
@@ -183,6 +186,10 @@ public:
 
     // Generic expanded fullCard painter & interaction extension point (ABI v2)
     virtual bool wantsFullCardPage() const { return false; }
+    // Generic global drop-target capability (ABI v3): allows the host to route
+    // OS drag-and-drop events to this fullCard plugin even when collapsed or on
+    // another expanded page (switching to this plugin page while expanded).
+    virtual bool wantsGlobalDropTarget() const { return false; }
     virtual void onFullCardVisibilityChanged(bool visible) { Q_UNUSED(visible); }
     virtual void paintFullCard(QPainter &p, const FullCardContext &ctx)
     {
