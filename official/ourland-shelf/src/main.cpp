@@ -1820,17 +1820,22 @@ void OurLandShelfPlugin::paintExpandedTrayImpl(QPainter &p, const FullCardContex
 
 extern "C" {
 
-OURLAND_D3_EXPORT uint32_t ourland_plugin_abi_version()
+OURLAND_D3_EXPORT uint32_t ourland_d3_abi_version()
 {
     return OurLandNative::kNativePluginAbiVersion;
 }
 
-OURLAND_D3_EXPORT OurLandNative::INativePlugin *ourland_plugin_create()
+OURLAND_D3_EXPORT const char *ourland_d3_qt_version()
+{
+    return QT_VERSION_STR;
+}
+
+OURLAND_D3_EXPORT OurLandNative::INativePlugin *ourland_d3_create_plugin()
 {
     return new OurLandShelfPlugin();
 }
 
-OURLAND_D3_EXPORT void ourland_plugin_destroy(OurLandNative::INativePlugin *plugin)
+OURLAND_D3_EXPORT void ourland_d3_destroy_plugin(OurLandNative::INativePlugin *plugin)
 {
     delete plugin;
 }
