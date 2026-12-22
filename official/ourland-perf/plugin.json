@@ -9,13 +9,21 @@
   "homepage": "https://github.com/Rookie-M-Xr/OurLand-Plugins/tree/main/official/ourland-perf",
   "license": "MIT",
   "minHostVersion": "1.2.2",
-  "description": "原生动态库（D3）设备性能看板：独立后台线程实时采集 CPU、GPU、内存、磁盘、网络速率与 Top 5 进程占用，在毛玻璃展开大卡上像素级自绘趋势图与交互。",
+  "description": "原生动态库（D3）设备性能看板：独立后台线程实时采集 CPU、GPU、内存、磁盘、网络速率、Top 5 进程占用与外设设备电量，在毛玻璃展开大卡上同页自绘呈现。",
   "runtime": "d3",
   "detailKind": "fullCard",
   "defaultEnabled": true,
   "extensionPoints": ["expandedCard", "capsule", "settings"],
   "permissions": ["native:inprocess"],
   "settings": [
+    {
+      "key": "showBattery",
+      "label": "显示设备电量",
+      "type": "boolean",
+      "default": true,
+      "description": "在性能看板右侧下方同卡显示蓝牙/无线外设电量，电量低于 10% 时弹出胶囊提示。",
+      "required": false
+    },
     {
       "key": "pinCpu",
       "label": "收起态胶囊显示 CPU",
@@ -56,6 +64,6 @@
   "d3": {
     "entry": "ourland-perf.dll",
     "abiVersion": 3,
-    "permissionPrompt": "启用后将加载官方设备性能看板原生动态库（D3），在展开大卡中实时展示硬件性能趋势与进程占用。"
+    "permissionPrompt": "启用后将加载官方设备性能看板原生动态库（D3），在展开大卡中实时展示硬件性能趋势、进程占用与设备电量。"
   }
 }

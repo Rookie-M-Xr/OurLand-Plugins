@@ -11,6 +11,10 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
 add_library(ourland-perf SHARED
     src/SystemMetrics.h
     src/SystemMetrics.cpp
+    src/DeviceBattery.h
+    src/DeviceBattery.cpp
+    src/DeviceBatteryHid.h
+    src/DeviceBatteryHid.cpp
     src/main.cpp
 )
 
@@ -39,6 +43,14 @@ if(WIN32)
         iphlpapi
         psapi
         version
+        setupapi
+        hid
+        cfgmgr32
+        winmm
+        ole32
+        uuid
+        runtimeobject
+        windowsapp
     )
     if(MINGW)
         target_link_options(ourland-perf PRIVATE -static-libgcc -static-libstdc++)

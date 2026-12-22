@@ -1,5 +1,6 @@
 #include <ourland/NativePluginInterface.h>
 #include "SystemMetrics.h"
+#include "DeviceBattery.h"
 
 #include <QCursor>
 #include <QDir>
@@ -8,15 +9,25 @@
 #include <QFont>
 #include <QFontMetricsF>
 #include <QHash>
+#include <QMap>
 #include <QMetaObject>
 #include <QObject>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
 #include <QThread>
+#include <QTimer>
 #include <QtMath>
 
 #include <algorithm>
+
+#ifdef Q_OS_WIN
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  include <windows.h>
+#  include <mmsystem.h>
+#endif
 
 using namespace OurLandNative;
 
@@ -25,8 +36,13 @@ namespace {
 constexpr qreal kProcRowH = 22.0;
 constexpr qreal kProcRowHCompact = 18.0;
 constexpr qreal kSectionTitleH = 20.0;
+constexpr qreal kSectionTitleHCompact = 18.0;
 constexpr qreal kColGap = 16.0;
 constexpr qreal kPaneGap = 8.0;
+constexpr qreal kPaneGapCompact = 6.0;
+constexpr qreal kStripBodyHMin = 48.0;
+constexpr qreal kStripGap = 8.0;
+constexpr qreal kStripCellMin = 72.0;
 constexpr qreal kVerticalHwRowH = 58.0;
 constexpr qreal kSparkW = 52.0;
 constexpr qreal kSparkH = 14.0;
@@ -41,8 +57,40 @@ enum class SysIcon {
     Mem,
     Gpu,
     Disk,
-    Net
+    Net,
+    Battery,
+    Headset,
+    Speaker,
+    Mouse,
+    Keyboard,
+    Gamepad,
+    Bluetooth
 };
+
+SysIcon iconForDeviceName(const QString &name)
+{
+    const QString n = name.toLower();
+    if (n.contains(QStringLiteral("buds")) || n.contains(QStringLiteral("airpods"))
+        || n.contains(QStringLiteral("ear")) || n.contains(QStringLiteral("earbud"))
+        || n.contains(QStringLiteral("耳")) || n.contains(QStringLiteral("headset"))
+        || n.contains(QStringLiteral("headphone")))
+        return SysIcon::Headset;
+    if (n.contains(QStringLiteral("音箱")) || n.contains(QStringLiteral("speaker"))
+        || n.contains(QStringLiteral("soundbar")))
+        return SysIcon::Speaker;
+    if (n.contains(QStringLiteral("mouse")) || n.contains(QStringLiteral("鼠标")))
+        return SysIcon::Mouse;
+    if (n.contains(QStringLiteral("keyboard")) || n.contains(QStringLiteral("键盘"))
+        || n.contains(QStringLiteral("keychron")) || n.contains(QStringLiteral("keypad")))
+        return SysIcon::Keyboard;
+    if (n.contains(QStringLiteral("gamepad")) || n.contains(QStringLiteral("手柄"))
+        || n.contains(QStringLiteral("xbox")) || n.contains(QStringLiteral("dualsense"))
+        || n.contains(QStringLiteral("dualshock")) || n.contains(QStringLiteral("dual shock"))
+        || n.contains(QStringLiteral("joystick")) || n.contains(QStringLiteral("game pad"))
+        || n.contains(QStringLiteral("controller")))
+        return SysIcon::Gamepad;
+    return SysIcon::Bluetooth;
+}
 
 QColor withAlpha(const QColor &base, int alpha)
 {
@@ -207,6 +255,77 @@ void drawSysIcon(QPainter &p, const QRectF &box, SysIcon kind, const QColor &col
         p.drawLine(QPointF(c.x() + 2.4, r.bottom() - 3.0), QPointF(c.x() + 5.0, r.bottom() - 6.0));
         break;
     }
+    case SysIcon::Battery: {
+        const QRectF body = r.adjusted(1.0, 3.0, -2.4, -3.0);
+        p.drawRoundedRect(body, 1.6, 1.6);
+        p.setBrush(color);
+        p.setPen(Qt::NoPen);
+        p.drawRoundedRect(QRectF(body.right() + 0.6, body.center().y() - 2.0, 1.8, 4.0), 0.6, 0.6);
+        break;
+    }
+    case SysIcon::Headset: {
+        p.drawArc(r.adjusted(1.0, 0.5, -1.0, -r.height() * 0.15), 0, 180 * 16);
+        const QRectF cupL(r.left(), r.center().y() - 1.0, 4.2, r.height() * 0.42);
+        const QRectF cupR(r.right() - 4.2, r.center().y() - 1.0, 4.2, r.height() * 0.42);
+        p.drawRoundedRect(cupL, 1.2, 1.2);
+        p.drawRoundedRect(cupR, 1.2, 1.2);
+        break;
+    }
+    case SysIcon::Speaker: {
+        QPainterPath cone;
+        cone.moveTo(r.left() + 1.0, r.center().y() - 2.2);
+        cone.lineTo(r.center().x() - 0.4, r.top() + 1.4);
+        cone.lineTo(r.center().x() - 0.4, r.bottom() - 1.4);
+        cone.closeSubpath();
+        p.drawPath(cone);
+        p.drawArc(QRectF(r.center().x() - 1.0, r.top() + 2.2, r.width() * 0.55, r.height() - 4.4),
+                  -70 * 16, 140 * 16);
+        break;
+    }
+    case SysIcon::Mouse: {
+        p.drawRoundedRect(r.adjusted(2.4, 0.6, -2.4, -0.6), r.width() * 0.35, r.width() * 0.35);
+        p.drawLine(QPointF(r.center().x(), r.top() + 1.4), QPointF(r.center().x(), r.center().y()));
+        break;
+    }
+    case SysIcon::Keyboard: {
+        p.drawRoundedRect(r.adjusted(0.4, 3.0, -0.4, -3.0), 1.6, 1.6);
+        const qreal kw = (r.width() - 4.0) / 5.0;
+        const qreal ky1 = r.center().y() - 2.4;
+        const qreal ky2 = r.center().y() + 0.8;
+        for (int i = 0; i < 4; ++i)
+            p.drawRect(QRectF(r.left() + 1.6 + qreal(i) * kw, ky1, qMax(1.0, kw - 0.8), 1.8));
+        p.drawRect(QRectF(r.left() + 3.0, ky2, r.width() - 6.0, 1.8));
+        break;
+    }
+    case SysIcon::Gamepad: {
+        p.drawRoundedRect(r.adjusted(0.3, 3.4, -0.3, -2.0), 3.2, 3.2);
+        p.drawEllipse(QRectF(r.left() + 1.8, r.center().y() - 0.2, 3.5, 3.5));
+        p.drawEllipse(QRectF(r.right() - 5.3, r.center().y() - 0.2, 3.5, 3.5));
+        p.drawLine(QPointF(r.center().x() - 2.2, r.center().y() - 1.4),
+                   QPointF(r.center().x() + 2.2, r.center().y() - 1.4));
+        p.drawLine(QPointF(r.center().x(), r.center().y() - 2.8),
+                   QPointF(r.center().x(), r.center().y() + 0.2));
+        break;
+    }
+    case SysIcon::Bluetooth: {
+        const qreal cx = r.center().x();
+        const qreal cy = r.center().y();
+        const qreal top = r.top() + 1.2;
+        const qreal bot = r.bottom() - 1.2;
+        const qreal right = r.right() - 1.4;
+        const qreal left = r.left() + 2.2;
+        QPainterPath path;
+        path.moveTo(left, top + 1.6);
+        path.lineTo(right, cy - (cy - top) * 0.15);
+        path.lineTo(cx, bot);
+        path.lineTo(cx, top);
+        path.lineTo(right, cy + (bot - cy) * 0.15);
+        path.lineTo(left, bot - 1.6);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(color, 1.25, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPath(path);
+        break;
+    }
     }
     p.restore();
 }
@@ -263,41 +382,116 @@ void pushSpark(QVector<qreal> &hist, bool ok, qreal value)
 struct PerfPanes {
     QRectF left;
     QRectF proc;
+    QRectF batt;
     qreal titleH = kSectionTitleH;
     qreal procRowH = kProcRowH;
+    qreal battRowH = kStripBodyHMin;
     qreal paneGap = kPaneGap;
 };
 
-void computePerfPanes(const QRectF &content, bool vertical, PerfPanes *out)
+qreal processBlockHeight(const PerfPanes &panes)
+{
+    return panes.titleH + qreal(kTopProcessCount) * panes.procRowH;
+}
+
+struct BatteryStripGeom {
+    QRectF body;
+    qreal cellW = 96.0;
+    qreal gap = kStripGap;
+    qreal stride = 104.0;
+    int visible = 3;
+
+    qreal maxOffset(int n) const
+    {
+        if (n <= visible)
+            return 0.0;
+        return qMax(0.0, qreal(n) * stride - gap - body.width());
+    }
+
+    QRectF cell(int i, qreal offset) const
+    {
+        return QRectF(body.left() + qreal(i) * stride - offset,
+                      body.top(), cellW, body.height());
+    }
+};
+
+BatteryStripGeom makeBatteryStrip(const PerfPanes &panes)
+{
+    BatteryStripGeom g;
+    g.body = QRectF(panes.batt.left(), panes.batt.top() + panes.titleH,
+                    panes.batt.width(), qMax(0.0, panes.batt.height() - panes.titleH));
+    g.gap = kStripGap;
+    const qreal cell3 = (g.body.width() - g.gap * 2.0) / 3.0;
+    if (cell3 >= kStripCellMin) {
+        g.visible = 3;
+        g.cellW = cell3;
+    } else {
+        g.visible = 2;
+        g.cellW = (g.body.width() - g.gap) / 2.0;
+    }
+    g.stride = g.cellW + g.gap;
+    return g;
+}
+
+void computePerfPanes(const QRectF &content, bool vertical, bool battery, PerfPanes *out)
 {
     *out = PerfPanes{};
     if (content.isEmpty())
         return;
+
+    if (battery && !vertical) {
+        out->titleH = kSectionTitleHCompact;
+        out->procRowH = kProcRowHCompact;
+        out->battRowH = kStripBodyHMin;
+        out->paneGap = kPaneGapCompact;
+    }
 
     if (vertical) {
         const qreal gap = out->paneGap;
         const qreal hwH = 5.0 * kVerticalHwRowH;
         out->left = QRectF(content.left(), content.top(), content.width(),
                            qMin(hwH, qMax(0.0, content.height())));
-        const qreal procTop = out->left.bottom() + (out->left.height() > 0.0 ? gap : 0.0);
-        out->proc = QRectF(content.left(), procTop, content.width(),
-                           qMax(0.0, content.bottom() - procTop));
-        if (out->proc.height() > out->titleH) {
-            out->procRowH = qBound(kProcRowHCompact,
-                                   (out->proc.height() - out->titleH) / qreal(kTopProcessCount),
-                                   28.0);
+        const qreal y = out->left.bottom();
+        if (battery) {
+            out->battRowH = kStripBodyHMin;
+            const qreal battH = out->titleH + out->battRowH;
+            const qreal procTop = y + (out->left.height() > 0.0 ? gap : 0.0);
+            const qreal procH = processBlockHeight(*out);
+            out->proc = QRectF(content.left(), procTop, content.width(),
+                               qMin(procH, qMax(0.0, content.bottom() - battH - gap - procTop)));
+            const qreal battTop = out->proc.bottom() + (out->proc.height() > 0.0 ? gap : 0.0);
+            out->batt = QRectF(content.left(), battTop, content.width(),
+                               qMin(battH, qMax(0.0, content.bottom() - battTop)));
+        } else {
+            const qreal procTop = y + (out->left.height() > 0.0 ? gap : 0.0);
+            out->proc = QRectF(content.left(), procTop, content.width(),
+                               qMax(0.0, content.bottom() - procTop));
+            if (out->proc.height() > out->titleH) {
+                out->procRowH = qBound(kProcRowHCompact,
+                                       (out->proc.height() - out->titleH) / qreal(kTopProcessCount),
+                                       28.0);
+            }
         }
         return;
     }
 
     const qreal w = (content.width() - kColGap) * 0.5;
     out->left = QRectF(content.left(), content.top(), w, content.height());
-    out->proc = QRectF(content.left() + w + kColGap, content.top(),
+    const QRectF right(content.left() + w + kColGap, content.top(),
                        content.width() - w - kColGap, content.height());
-    if (out->proc.height() > out->titleH) {
-        out->procRowH = qBound(kProcRowHCompact,
-                               (out->proc.height() - out->titleH) / qreal(kTopProcessCount),
-                               28.0);
+    if (battery) {
+        const qreal procH = processBlockHeight(*out);
+        out->proc = QRectF(right.left(), right.top(), right.width(), procH);
+        const qreal battTop = out->proc.bottom() + out->paneGap;
+        out->batt = QRectF(right.left(), battTop, right.width(),
+                           qMax(0.0, right.bottom() - battTop));
+    } else {
+        out->proc = right;
+        if (right.height() > out->titleH) {
+            out->procRowH = qBound(kProcRowHCompact,
+                                   (right.height() - out->titleH) / qreal(kTopProcessCount),
+                                   28.0);
+        }
     }
 }
 
@@ -343,6 +537,8 @@ public:
     OurLandPerfPlugin() = default;
     ~OurLandPerfPlugin() override
     {
+        stopBatteryTimers();
+        stopBatteryThread();
         stopMetricsThread();
     }
 
@@ -352,8 +548,14 @@ public:
     {
         Q_UNUSED(pluginDir);
         m_host = host;
-        applySettings(settings);
-        syncSamplingState();
+        applySettings(settings, false);
+        ensureMetricsThread();
+        // Warm up PDH/CPU/Net/Process baselines once on load so the very first card open is instant.
+        if (wantsSampling())
+            QMetaObject::invokeMethod(m_metrics, "start", Qt::QueuedConnection);
+        else
+            QMetaObject::invokeMethod(m_metrics, "warmup", Qt::QueuedConnection);
+        syncBatteryService();
         return true;
     }
 
@@ -362,15 +564,20 @@ public:
         if (m_host)
             m_host->hideTooltip();
         m_fullCardVisible = false;
+        stopBatteryTimers();
+        stopBatteryThread();
         stopMetricsThread();
         m_processIconCache.clear();
+        m_batteryDevices.clear();
+        m_batteryAlerted.clear();
         m_host = nullptr;
     }
 
     void onSettingsChanged(const QVariantMap &settings) override
     {
-        applySettings(settings);
+        applySettings(settings, true);
         syncSamplingState();
+        syncBatteryService();
         if (m_host) {
             m_host->requestLayoutUpdate();
             m_host->requestFullCardRepaint();
@@ -389,6 +596,8 @@ public:
         m_fullCardVisible = visible;
         if (!visible) {
             m_hotProcessRow = -1;
+            m_hotBatteryRow = -1;
+            armBatteryStripEdge(0);
             if (m_host)
                 m_host->hideTooltip();
         }
@@ -446,10 +655,12 @@ public:
         auto textCol = [&](int alpha) { return withAlpha(ctx.textColor, alpha); };
         auto mutedCol = [&](int alpha) { return withAlpha(ctx.mutedColor, alpha); };
 
+        m_lastCardCtx = ctx;
         PerfPanes panes;
-        computePerfPanes(content, ctx.vertical, &panes);
+        computePerfPanes(content, ctx.vertical, m_showBattery, &panes);
         const QRectF leftCol = panes.left;
         const QRectF procCol = panes.proc;
+        const QRectF battCol = panes.batt;
         const qreal iconS = 16.0;
         const qreal nameColW = 40.0;
 
@@ -720,6 +931,59 @@ public:
             p.restore();
         }
 
+        if (m_showBattery && !battCol.isEmpty()) {
+            p.save();
+            p.setClipRect(battCol, Qt::IntersectClip);
+            p.setFont(sectionFont);
+            p.setPen(textCol(170));
+            p.drawText(QRectF(battCol.left(), battCol.top(), battCol.width(), panes.titleH),
+                       Qt::AlignVCenter | Qt::AlignLeft, QStringLiteral("设备电量"));
+            const QRectF battBody(battCol.left(), battCol.top() + panes.titleH,
+                                  battCol.width(), qMax(0.0, battCol.height() - panes.titleH));
+            if (m_batteryDevices.isEmpty()) {
+                p.setClipRect(battBody, Qt::IntersectClip);
+                p.setFont(muteFont);
+                p.setPen(mutedCol(160));
+                p.drawText(battBody, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextWordWrap,
+                           QStringLiteral("当前没有能读到电量的已连接设备"));
+            } else {
+                const BatteryStripGeom strip = makeBatteryStrip(panes);
+                const qreal maxOff = strip.maxOffset(m_batteryDevices.size());
+                const qreal offset = qBound(0.0, m_batteryStripOffset, maxOff);
+                p.setClipRect(strip.body, Qt::IntersectClip);
+                const QFont stripPctFont = perfFont(ctx, 10.0, QFont::DemiBold);
+                for (int index = 0; index < m_batteryDevices.size(); ++index) {
+                    const BatteryDevice &d = m_batteryDevices.at(index);
+                    const QRectF cell = strip.cell(index, offset);
+                    if (!cell.intersects(strip.body))
+                        continue;
+                    const bool hot = (index == m_hotBatteryRow);
+                    const bool low = d.percent >= 0 && d.percent <= 10;
+                    const QString pct = d.percent >= 0 ? QStringLiteral("%1%").arg(d.percent) : QString();
+                    const qreal pctH = pct.isEmpty() ? 0.0 : qMax(12.0, QFontMetricsF(stripPctFont).height());
+                    const qreal ringD = hot ? 34.0 : 30.0;
+                    const qreal iconSz = hot ? 16.0 : 14.0;
+                    const qreal stackH = ringD + (pctH > 0.0 ? (1.5 + pctH) : 0.0);
+                    const qreal top = qBound(cell.top() + 1.0,
+                                             cell.center().y() - stackH * 0.5,
+                                             qMax(cell.top() + 1.0, cell.bottom() - stackH - 1.0));
+                    const QRectF ringBox(cell.center().x() - ringD * 0.5, top, ringD, ringD);
+                    drawPercentRing(p, ringBox, d.percent >= 0, qMax(0, d.percent),
+                                    mutedCol(40), low ? textCol(230) : textCol(210), 2.5);
+                    const QRectF iconBox(ringBox.center().x() - iconSz * 0.5,
+                                         ringBox.center().y() - iconSz * 0.5, iconSz, iconSz);
+                    drawSysIcon(p, iconBox, iconForDeviceName(d.name), textCol(hot ? 230 : 190));
+                    if (!pct.isEmpty()) {
+                        p.setFont(stripPctFont);
+                        p.setPen(low ? textCol(230) : textCol(210));
+                        p.drawText(QRectF(cell.left(), ringBox.bottom() + 1.0, cell.width(), pctH),
+                                   Qt::AlignHCenter | Qt::AlignTop | Qt::TextSingleLine, pct);
+                    }
+                }
+            }
+            p.restore();
+        }
+
         p.restore();
     }
 
@@ -747,32 +1011,79 @@ public:
 
     bool onFullCardMouseMove(const QPointF &pos, const FullCardContext &ctx) override
     {
-        const int row = processRowAt(pos, ctx);
-        if (row != m_hotProcessRow) {
-            m_hotProcessRow = row;
-            if (row >= 0) {
-                const QVector<ProcessEntry> rows = topProcesses(m_snap.processes, m_processSortCpu);
-                if (row < rows.size() && m_host) {
-                    const ProcessEntry &e = rows.at(row);
-                    const QString tip = QStringLiteral("%1  CPU %2 · 内存 %3")
-                        .arg(e.name,
-                             formatPercent(e.cpuValid, e.cpuPercent),
-                             e.memValid ? formatSize(e.memBytes) : QStringLiteral("暂不可用"));
-                    m_host->showTooltip(QCursor::pos(), tip);
-                }
-            } else if (m_host) {
-                m_host->hideTooltip();
+        m_lastCardCtx = ctx;
+        const int proc = processRowAt(pos, ctx);
+        const int batt = batteryCellAt(pos, ctx);
+        int edgeDir = 0;
+        QString tip;
+
+        if (proc >= 0) {
+            const QVector<ProcessEntry> rows = topProcesses(m_snap.processes, m_processSortCpu);
+            if (proc < rows.size()) {
+                const ProcessEntry &e = rows.at(proc);
+                tip = QStringLiteral("%1  CPU %2 · 内存 %3")
+                    .arg(e.name,
+                         formatPercent(e.cpuValid, e.cpuPercent),
+                         e.memValid ? formatSize(e.memBytes) : QStringLiteral("暂不可用"));
             }
+        } else if (batt >= 0 && batt < m_batteryDevices.size()) {
+            const BatteryDevice &d = m_batteryDevices.at(batt);
+            tip = d.percent >= 0
+                ? QStringLiteral("%1  %2%").arg(d.name).arg(d.percent)
+                : d.name;
+        }
+
+        if (m_showBattery && !m_batteryDevices.isEmpty() && !ctx.contentRect.isEmpty()) {
+            PerfPanes panes;
+            computePerfPanes(ctx.contentRect, ctx.vertical, true, &panes);
+            if (!panes.batt.isEmpty()) {
+                const BatteryStripGeom strip = makeBatteryStrip(panes);
+                const qreal maxOff = strip.maxOffset(m_batteryDevices.size());
+                m_batteryStripOffset = qBound(0.0, m_batteryStripOffset, maxOff);
+                m_batteryStripTarget = qBound(0.0, m_batteryStripTarget, maxOff);
+                if (maxOff > 0.5 && batt >= 0) {
+                    int leftVis = -1;
+                    int rightVis = -1;
+                    for (int i = 0; i < m_batteryDevices.size(); ++i) {
+                        if (strip.cell(i, m_batteryStripOffset).intersects(strip.body)) {
+                            if (leftVis < 0)
+                                leftVis = i;
+                            rightVis = i;
+                        }
+                    }
+                    if (batt == leftVis && m_batteryStripOffset > 0.5)
+                        edgeDir = -1;
+                    else if (batt == rightVis && m_batteryStripOffset < maxOff - 0.5)
+                        edgeDir = 1;
+                }
+            }
+        }
+        armBatteryStripEdge(edgeDir);
+
+        const bool changed = (proc != m_hotProcessRow || batt != m_hotBatteryRow);
+        m_hotProcessRow = proc;
+        m_hotBatteryRow = batt;
+        if (m_host) {
+            if (tip.isEmpty())
+                m_host->hideTooltip();
+            else
+                m_host->showTooltip(QCursor::pos(), tip);
+            if (changed)
+                m_host->requestFullCardRepaint();
         }
         return false;
     }
 
     void onFullCardHoverLeave() override
     {
-        if (m_hotProcessRow != -1) {
-            m_hotProcessRow = -1;
-            if (m_host)
-                m_host->hideTooltip();
+        armBatteryStripEdge(0);
+        const bool changed = (m_hotProcessRow != -1 || m_hotBatteryRow != -1);
+        m_hotProcessRow = -1;
+        m_hotBatteryRow = -1;
+        if (m_host) {
+            m_host->hideTooltip();
+            if (changed)
+                m_host->requestFullCardRepaint();
         }
     }
 
@@ -793,17 +1104,19 @@ public:
     }
 
 private:
-    void applySettings(const QVariantMap &settings)
+    void applySettings(const QVariantMap &settings, bool isReload)
     {
+        m_showBattery = settings.value(QStringLiteral("showBattery"), true).toBool();
         m_pinCpu = settings.value(QStringLiteral("pinCpu"), false).toBool();
         m_pinGpu = settings.value(QStringLiteral("pinGpu"), false).toBool();
         m_pinMem = settings.value(QStringLiteral("pinMem"), false).toBool();
         const QString defSort = settings.value(QStringLiteral("defaultSort"), QStringLiteral("cpu"))
                                     .toString().trimmed().toLower();
-        if (!m_initializedSort) {
+        if (!m_initializedSort || (isReload && defSort != m_lastDefaultSort)) {
             m_processSortCpu = (defSort != QStringLiteral("mem"));
             m_initializedSort = true;
         }
+        m_lastDefaultSort = defSort;
     }
 
     bool wantsSampling() const
@@ -811,23 +1124,185 @@ private:
         return m_fullCardVisible || m_pinCpu || m_pinGpu || m_pinMem;
     }
 
+    void ensureMetricsThread()
+    {
+        if (m_metrics)
+            return;
+        m_metrics = new SystemMetrics;
+        m_thread = new QThread;
+        m_metrics->moveToThread(m_thread);
+        QObject::connect(m_metrics, &SystemMetrics::updated, this, [this]() {
+            onMetricsUpdated();
+        }, Qt::QueuedConnection);
+        QObject::connect(m_thread, &QThread::finished, m_metrics, &QObject::deleteLater);
+        m_thread->start();
+    }
+
     void syncSamplingState()
     {
         if (wantsSampling()) {
-            if (!m_metrics) {
-                m_metrics = new SystemMetrics;
-                m_thread = new QThread;
-                m_metrics->moveToThread(m_thread);
-                QObject::connect(m_metrics, &SystemMetrics::updated, this, [this]() {
-                    onMetricsUpdated();
-                }, Qt::QueuedConnection);
-                QObject::connect(m_thread, &QThread::finished, m_metrics, &QObject::deleteLater);
-                m_thread->start();
-            }
+            ensureMetricsThread();
             QMetaObject::invokeMethod(m_metrics, "start", Qt::QueuedConnection);
         } else if (m_metrics) {
-            QMetaObject::invokeMethod(m_metrics, "stop", Qt::QueuedConnection);
+            // Pause timer only: keep PDH query, baselines, and last snapshot warm for instant re-open.
+            QMetaObject::invokeMethod(m_metrics, "pause", Qt::QueuedConnection);
         }
+    }
+
+    void syncBatteryService()
+    {
+        if (m_showBattery) {
+            if (!m_battery) {
+                m_battery = new DeviceBatteryMonitor;
+                m_batteryThread = new QThread;
+                m_battery->moveToThread(m_batteryThread);
+                QObject::connect(m_battery, &DeviceBatteryMonitor::updated, this, [this]() {
+                    onDeviceBatteryUpdated();
+                }, Qt::QueuedConnection);
+                QObject::connect(m_batteryThread, &QThread::finished, m_battery, &QObject::deleteLater);
+                m_batteryThread->start();
+            }
+            QMetaObject::invokeMethod(m_battery, "start", Qt::QueuedConnection);
+        } else {
+            stopBatteryTimers();
+            if (m_battery)
+                QMetaObject::invokeMethod(m_battery, "stop", Qt::QueuedConnection);
+            m_batteryDevices.clear();
+            m_hotBatteryRow = -1;
+            m_batteryStripOffset = 0.0;
+            m_batteryStripTarget = 0.0;
+        }
+    }
+
+    void stopBatteryTimers()
+    {
+        m_batteryEdgeDir = 0;
+        if (m_batteryEdgeTimer) {
+            m_batteryEdgeTimer->stop();
+            delete m_batteryEdgeTimer;
+            m_batteryEdgeTimer = nullptr;
+        }
+        if (m_batteryStripAnimTimer) {
+            m_batteryStripAnimTimer->stop();
+            delete m_batteryStripAnimTimer;
+            m_batteryStripAnimTimer = nullptr;
+        }
+    }
+
+    void stopBatteryThread()
+    {
+        if (!m_batteryThread)
+            return;
+        if (m_battery && m_batteryThread->isRunning())
+            QMetaObject::invokeMethod(m_battery, "stop", Qt::BlockingQueuedConnection);
+        m_batteryThread->quit();
+        m_batteryThread->wait(2000);
+        delete m_batteryThread;
+        m_batteryThread = nullptr;
+        m_battery = nullptr;
+    }
+
+    void onDeviceBatteryUpdated()
+    {
+        if (!m_battery)
+            return;
+        m_batteryDevices = m_battery->devices();
+        for (const BatteryDevice &d : m_batteryDevices) {
+            if (d.percent < 0)
+                continue;
+            if (d.percent >= 15)
+                m_batteryAlerted.insert(d.id, false);
+            if (d.percent <= 10 && !m_batteryAlerted.value(d.id, false)) {
+                m_batteryAlerted.insert(d.id, true);
+#ifdef Q_OS_WIN
+                if (!PlaySoundW(L"SystemNotification", nullptr, SND_ALIAS | SND_ASYNC | SND_NODEFAULT))
+                    MessageBeep(MB_ICONWARNING);
+#endif
+                if (m_host) {
+                    const QString name = d.name.isEmpty() ? QStringLiteral("设备") : d.name;
+                    m_host->showCapsuleToast(name + QStringLiteral(" 电量不足"), 4000);
+                }
+            }
+        }
+        if (m_host && m_fullCardVisible)
+            m_host->requestFullCardRepaint();
+    }
+
+    void armBatteryStripEdge(int dir)
+    {
+        if (dir == 0) {
+            m_batteryEdgeDir = 0;
+            if (m_batteryEdgeTimer)
+                m_batteryEdgeTimer->stop();
+            return;
+        }
+        if (m_batteryEdgeDir == dir && m_batteryEdgeTimer && m_batteryEdgeTimer->isActive())
+            return;
+        m_batteryEdgeDir = dir;
+        if (!m_batteryEdgeTimer) {
+            m_batteryEdgeTimer = new QTimer(this);
+            m_batteryEdgeTimer->setSingleShot(true);
+            QObject::connect(m_batteryEdgeTimer, &QTimer::timeout, this, [this]() {
+                stepBatteryStripEdge();
+            });
+        }
+        m_batteryEdgeTimer->start(380);
+    }
+
+    void stepBatteryStripEdge()
+    {
+        if (!m_fullCardVisible || !m_showBattery || m_batteryEdgeDir == 0 || m_lastCardCtx.contentRect.isEmpty())
+            return;
+        PerfPanes panes;
+        computePerfPanes(m_lastCardCtx.contentRect, m_lastCardCtx.vertical, true, &panes);
+        if (panes.batt.isEmpty())
+            return;
+        const BatteryStripGeom strip = makeBatteryStrip(panes);
+        const qreal maxOff = strip.maxOffset(m_batteryDevices.size());
+        if (maxOff <= 0.5)
+            return;
+        if (m_batteryEdgeDir < 0)
+            m_batteryStripTarget = qMax(0.0, m_batteryStripTarget - strip.stride);
+        else
+            m_batteryStripTarget = qMin(maxOff, m_batteryStripTarget + strip.stride);
+        m_batteryStripTarget = qBound(0.0, m_batteryStripTarget, maxOff);
+        if (!m_batteryStripAnimTimer) {
+            m_batteryStripAnimTimer = new QTimer(this);
+            m_batteryStripAnimTimer->setInterval(16);
+            QObject::connect(m_batteryStripAnimTimer, &QTimer::timeout, this, [this]() {
+                tickBatteryStripAnim();
+            });
+        }
+        if (!m_batteryStripAnimTimer->isActive())
+            m_batteryStripAnimTimer->start();
+    }
+
+    void tickBatteryStripAnim()
+    {
+        if (!m_showBattery || m_lastCardCtx.contentRect.isEmpty()) {
+            if (m_batteryStripAnimTimer)
+                m_batteryStripAnimTimer->stop();
+            return;
+        }
+        PerfPanes panes;
+        computePerfPanes(m_lastCardCtx.contentRect, m_lastCardCtx.vertical, true, &panes);
+        const BatteryStripGeom strip = makeBatteryStrip(panes);
+        const qreal maxOff = strip.maxOffset(m_batteryDevices.size());
+        m_batteryStripTarget = qBound(0.0, m_batteryStripTarget, maxOff);
+        const qreal d = m_batteryStripTarget - m_batteryStripOffset;
+        if (qAbs(d) < 0.5) {
+            m_batteryStripOffset = m_batteryStripTarget;
+            if (m_batteryStripAnimTimer)
+                m_batteryStripAnimTimer->stop();
+            if (m_host && m_fullCardVisible)
+                m_host->requestFullCardRepaint();
+            if (m_batteryEdgeDir != 0)
+                armBatteryStripEdge(m_batteryEdgeDir);
+            return;
+        }
+        m_batteryStripOffset += d * 0.28;
+        if (m_host && m_fullCardVisible)
+            m_host->requestFullCardRepaint();
     }
 
     void stopMetricsThread()
@@ -866,7 +1341,7 @@ private:
         if (ctx.contentRect.isEmpty())
             return -1;
         PerfPanes panes;
-        computePerfPanes(ctx.contentRect, ctx.vertical, &panes);
+        computePerfPanes(ctx.contentRect, ctx.vertical, m_showBattery, &panes);
         if (panes.proc.isEmpty())
             return -1;
         QRectF cpuChip, memChip;
@@ -883,7 +1358,7 @@ private:
         if (ctx.contentRect.isEmpty())
             return -1;
         PerfPanes panes;
-        computePerfPanes(ctx.contentRect, ctx.vertical, &panes);
+        computePerfPanes(ctx.contentRect, ctx.vertical, m_showBattery, &panes);
         if (panes.proc.isEmpty() || !panes.proc.contains(pos))
             return -1;
         const qreal y = panes.proc.top() + panes.titleH;
@@ -894,6 +1369,25 @@ private:
         if (index < 0 || index >= rows.size())
             return -1;
         return index;
+    }
+
+    int batteryCellAt(const QPointF &pos, const FullCardContext &ctx) const
+    {
+        if (!m_showBattery || m_batteryDevices.isEmpty() || ctx.contentRect.isEmpty())
+            return -1;
+        PerfPanes panes;
+        computePerfPanes(ctx.contentRect, ctx.vertical, true, &panes);
+        if (panes.batt.isEmpty() || !panes.batt.contains(pos))
+            return -1;
+        const BatteryStripGeom strip = makeBatteryStrip(panes);
+        if (!strip.body.contains(pos))
+            return -1;
+        const qreal offset = qBound(0.0, m_batteryStripOffset, strip.maxOffset(m_batteryDevices.size()));
+        for (int i = 0; i < m_batteryDevices.size(); ++i) {
+            if (strip.cell(i, offset).contains(pos))
+                return i;
+        }
+        return -1;
     }
 
     QPixmap processIconFor(const QString &path, qreal dpiScale) const
@@ -932,13 +1426,27 @@ private:
     QVector<qreal> m_netUpSpark;
     QVector<qreal> m_netDownSpark;
 
+    DeviceBatteryMonitor *m_battery = nullptr;
+    QThread *m_batteryThread = nullptr;
+    QVector<BatteryDevice> m_batteryDevices;
+    QMap<QString, bool> m_batteryAlerted;
+    qreal m_batteryStripOffset = 0.0;
+    qreal m_batteryStripTarget = 0.0;
+    int m_batteryEdgeDir = 0;
+    QTimer *m_batteryEdgeTimer = nullptr;
+    QTimer *m_batteryStripAnimTimer = nullptr;
+    FullCardContext m_lastCardCtx;
+
+    bool m_showBattery = true;
     bool m_fullCardVisible = false;
     bool m_processSortCpu = true;
     bool m_initializedSort = false;
+    QString m_lastDefaultSort;
     bool m_pinCpu = false;
     bool m_pinGpu = false;
     bool m_pinMem = false;
     int m_hotProcessRow = -1;
+    int m_hotBatteryRow = -1;
     mutable QHash<QString, QPixmap> m_processIconCache;
 };
 

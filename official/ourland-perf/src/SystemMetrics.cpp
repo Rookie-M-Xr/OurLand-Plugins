@@ -71,9 +71,14 @@ SystemMetrics::SystemMetrics(QObject *parent)
     : QObject(parent)
 {
     m_timer = new QTimer(this);
-    // 2 s instead of 1 s to lower idle CPU; poll() uses real wall-clock deltas.
+    // 2 s steady-state interval to lower idle CPU; poll() uses real wall-clock deltas.
     m_timer->setInterval(2000);
     connect(m_timer, &QTimer::timeout, this, &SystemMetrics::poll);
+
+    m_warmupTimer = new QTimer(this);
+    m_warmupTimer->setSingleShot(true);
+    m_warmupTimer->setInterval(250);
+    connect(m_warmupTimer, &QTimer::timeout, this, &SystemMetrics::poll);
 }
 
 SystemMetrics::~SystemMetrics()
@@ -87,34 +92,66 @@ SystemSnapshot SystemMetrics::snapshot() const
     return m_snap;
 }
 
+void SystemMetrics::warmup()
+{
+    if (m_warmedUp || m_running)
+        return;
+    m_warmedUp = true;
+#ifdef Q_OS_WIN
+    ensureQuery();
+#endif
+    // First poll establishes PDH/CPU/Net/Process baselines; quick follow-up 250ms later
+    // produces a complete warm snapshot so opening the card shows live data immediately.
+    poll();
+    if (m_warmupTimer)
+        m_warmupTimer->start();
+}
+
 void SystemMetrics::start()
 {
     if (m_running)
         return;
     m_running = true;
+    m_warmedUp = true;
 #ifdef Q_OS_WIN
-    m_firstCollect = true;
-    m_haveTimes = false;
-    m_haveNet = false;
-    m_cpuPdhReady = false;
-    m_gpuPdhReady = false;
-    m_cpuEma = m_memEma = m_gpuEma = -1;
-    m_netUpEma = m_netDownEma = -1;
-    m_pidCpu.clear();
-    m_procCpuEma.clear();
-    ensureQuery();
+    const bool cold = !m_query || m_firstCollect;
+    if (!m_query)
+        ensureQuery();
+#else
+    const bool cold = false;
 #endif
     poll();
-    m_timer->start();
+    if (cold && m_warmupTimer)
+        m_warmupTimer->start();
+    if (m_timer)
+        m_timer->start();
+}
+
+void SystemMetrics::pause()
+{
+    m_running = false;
+    if (m_timer)
+        m_timer->stop();
+    // Keep PDH query, baselines, and last snapshot warm so re-opening the card is instant.
 }
 
 void SystemMetrics::stop()
 {
     m_running = false;
+    m_warmedUp = false;
     if (m_timer)
         m_timer->stop();
+    if (m_warmupTimer)
+        m_warmupTimer->stop();
 #ifdef Q_OS_WIN
     closeQuery();
+    m_firstCollect = true;
+    m_haveTimes = false;
+    m_haveNet = false;
+    m_cpuEma = m_memEma = m_gpuEma = -1;
+    m_netUpEma = m_netDownEma = -1;
+    m_pidCpu.clear();
+    m_procCpuEma.clear();
     {
         QMutexLocker lock(&m_mutex);
         m_snap = SystemSnapshot{};

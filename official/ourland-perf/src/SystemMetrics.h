@@ -48,7 +48,9 @@ public:
     SystemSnapshot snapshot() const;
 
 public slots:
+    void warmup();
     void start();
+    void pause();
     void stop();
 
 signals:
@@ -70,7 +72,9 @@ private:
     mutable QMutex m_mutex;
     SystemSnapshot m_snap;
     class QTimer *m_timer = nullptr;
+    class QTimer *m_warmupTimer = nullptr;
     bool m_running = false;
+    bool m_warmedUp = false;
 
 #ifdef Q_OS_WIN
     void *m_query = nullptr; // PDH_HQUERY
