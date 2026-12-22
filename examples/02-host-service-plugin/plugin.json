@@ -1,0 +1,46 @@
+{
+  "id": "demo.sdk.host-service",
+  "name": "SDK 示例 02 · 宿主服务调用",
+  "version": "1.0.0",
+  "description": "演示插件如何调用宿主提供的胶囊提醒、胶囊常驻位、配置项与受控凭据服务。",
+  "author": "OurLand SDK",
+  "license": "MIT",
+  "apiVersion": 1,
+  "abiVersion": "1.0.0",
+  "minHostVersion": "1.2.2",
+  "runtime": "d2",
+  "detailKind": "service",
+  "extensionPoints": ["capsuleToast", "capsuleSlot"],
+  "permissions": ["capsule.toast", "capsule.slot"],
+  "settings": [
+    {
+      "key": "slotLabel",
+      "label": "胶囊常驻文案",
+      "type": "string",
+      "default": "SDK OK",
+      "description": "显示在灵动岛胶囊常驻位上的简短状态文本"
+    },
+    {
+      "key": "slotColor",
+      "label": "胶囊文字颜色",
+      "type": "select",
+      "default": "#38bdf8",
+      "options": ["#38bdf8", "#34d399", "#fbbf24", "#f87171"]
+    },
+    {
+      "key": "apiToken",
+      "label": "示例密钥（存放在 Windows 凭据管理器）",
+      "type": "secret",
+      "default": "",
+      "description": "宿主仅在内存中下发给本插件进程，绝不写入配置文件或日志"
+    }
+  ],
+  "d2": {
+    "executable": "host-service-plugin.exe",
+    "args": [],
+    "permissionPrompt": "本示例将向灵动岛胶囊发送提醒与常驻状态，并读取你在插件设置中填写的选项。",
+    "idleTimeoutMs": 45000,
+    "handshakeTimeoutMs": 5000,
+    "requestTimeoutMs": 5000
+  }
+}

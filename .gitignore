@@ -1,0 +1,26 @@
+# Build outputs
+build/
+build-*/
+out/
+dist/
+*.zip
+
+# IDE / Editor
+.vscode/
+.vs/
+.idea/
+*.user
+*.suo
+*.sln.docstates
+CMakeUserPresets.json
+
+# Compiled binaries inside examples/templates (keep source only)
+*.exe
+*.dll
+*.pdb
+*.obj
+*.o
+*.a
+*.lib
+__pycache__/
+*.pyc

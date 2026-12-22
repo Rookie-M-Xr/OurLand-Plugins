@@ -1,0 +1,23 @@
+{
+  "id": "demo.sdk.minimal",
+  "name": "SDK 示例 01 · 最小插件",
+  "version": "1.0.0",
+  "description": "演示 OurLand D2 插件的最小骨架：加载握手、响应刷新与优雅卸载。",
+  "author": "OurLand SDK",
+  "license": "MIT",
+  "apiVersion": 1,
+  "abiVersion": "1.0.0",
+  "minHostVersion": "1.2.2",
+  "runtime": "d2",
+  "detailKind": "card",
+  "extensionPoints": ["card"],
+  "permissions": [],
+  "d2": {
+    "executable": "minimal-plugin.exe",
+    "args": [],
+    "permissionPrompt": "最小示例插件仅通过标准输入输出返回静态文本，不访问网络或本地文件。",
+    "idleTimeoutMs": 30000,
+    "handshakeTimeoutMs": 5000,
+    "requestTimeoutMs": 5000
+  }
+}
