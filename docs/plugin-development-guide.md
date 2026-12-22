@@ -12,18 +12,22 @@
 | 授权弹窗 | 无需二进制授权弹窗 | 首次启用及二进制 SHA-256 变更时弹出授权确认窗 |
 | 网络请求 | 由宿主 `PluginD1Runner` 代发（HTTPS + 域名白名单 + 防 SSRF） | 由插件进程自行决定（需在 `permissionPrompt` 诚实说明） |
 | 交互动作 | 仅刷新与静态展示 | 支持按钮 `actionId` 回调与复杂状态机 |
-| 空闲资源 | 仅定时器唤醒 | 超过 `idleTimeoutMs`（默认 60s）自动优雅退出，零常驻内存 |
+| 空闲资源 | 仅定时器唤醒 | 超过 `d2.idleTimeoutSec`（默认 60 秒）自动优雅退出，零常驻内存 |
 
 ---
 
 ## 2. 插件目录与部署规则
 
 - **用户安装目录**：OurLand 导入的第三方插件原子安装于用户数据目录的 `plugins/<plugin-id>/`。
-- **官方默认插件目录**：`<OurLand.exe 所在目录>/plugins-official/`（仅该目录插件允许使用 `officialDefault` 与 `nativeBridge`）。
+- **官方默认插件目录**：`<OurLand.exe 所在目录>/plugins-official/`，当前包含置物架（`ourland.official.shelf`）、设备性能看板（`ourland.official.perf`）与番茄钟（`ourland.official.pomodoro`）。三者的功能实现在宿主内部，通过 `nativeBridge` 桥接，公开插件仓库只收录其 `plugin.json` 与说明。
+- **`nativeBridge` 生效范围**：仅官方默认插件目录中的插件，以及用户通过导入重新安装的三个已知官方插件（官方 ID 与桥接名必须匹配：`ourland.official.shelf`/`shelf`、`ourland.official.perf`/`perf`、`ourland.official.pomodoro`/`pomodoro`）可以使用 `nativeBridge`；其他第三方插件声明的 `nativeBridge` 会在加载时被宿主剥离。
 - **ZIP 导入安全约束（对应 `PluginImporter.h`）**：
   - 压缩包上限 **32 MiB**，解压总体积上限 **64 MiB**，文件数上限 **500**；
   - 禁止加密 ZIP、禁止符号链接、禁止绝对路径/盘符/`..` 穿越（Zip Slip）；
   - 允许根目录直接包含 `plugin.json`，或单层子目录包含 `plugin.json`。
+- **插件管理页**：每张插件卡片左侧为插件名与信息区（介绍、版本号、发行时间、发行人），右侧上方为启用开关，下方为操作按钮（设置、预览、撤销授权、卸载）。
+  - **卸载**：任意插件（包括官方默认插件与内置示例插件）都可以卸载。卸载会二次确认，然后停用插件、停止运行（含强制结束 D2 子进程）、清理配置与已保存密钥并删除插件目录。已卸载的官方/示例插件不会在重启后自动恢复，可通过「导入文件夹」或「导入 .zip」重新安装。
+  - **撤销授权**：已授权的 D2 独立进程插件卡片上提供「撤销授权」按钮，点击后停用插件并清除运行授权，下次启用时需重新确认权限。
 
 ---
 
@@ -34,7 +38,7 @@
 | `"service"` | `HeadlessService` | 无卡片界面，专注向灵动岛胶囊推送 `capsuleToast`（临时提醒）或 `capsuleSlot`（常驻状态） |
 | `"card"`（默认） | `MediumCard` | 展开大卡内的中型卡片视图，支持交互按钮、进度条、迷你折线与声明式画布 |
 | `"window"` | `StandaloneWindow` | 宿主托管的独立置顶/标准窗口，适合信息密度较高的工具面板 |
-| `"fullCard"`（别名 `full_card` / `page`） | `FullCardPage` | 接管展开大卡完整内容区，支持水平/竖向自适应、`Esc` 返回主视图（如官方置物架、性能看板） |
+| `"fullCard"`（别名 `full_card` / `page`） | `FullCardPage` | 接管展开大卡完整内容区，支持水平/竖向自适应、`Esc` 返回主视图（如官方置物架、性能看板）。展开大卡顶部标题栏左侧提供「首页」返回按钮；内容区滚动到顶部或底部边界后，继续滚动滚轮会切换展开页 |
 
 ---
 
@@ -43,11 +47,12 @@
 - **单文件大小上限**：`64 KiB`（`kPluginMaxMessageBytes`）。
 - **必填字段**：
   - `id`：正则 `^[a-z0-9][a-z0-9._-]{1,63}$`，不含 `..`；
-  - `name`：非空显示名；
+  - `name`：非空显示名，**最多 16 个 Unicode 字符**。插件管理卡片标题单行显示、不换行，超过 16 个字符时宿主拒绝加载并提示「插件 name 超过 16 个字符」；
   - `runtime`：`"d1"` 或 `"d2"`；
   - `apiVersion`：整数，当前必须为 `1`（对应宿主 `kPluginApiVersion`）。
 - **推荐/扩展字段**：
-  - `version`（SemVer，默认 `"0.1.0"`）、`author`、`description`、`icon`（安全相对 PNG 路径）、`license`、`repository`、`homepage`；
+  - `version`（SemVer，默认 `"0.1.0"`）、`author`（发行人，显示在插件管理卡片元信息行）、`description`、`icon`（安全相对 PNG 路径）、`license`、`repository`、`homepage`；
+  - `releaseDate`（可选）：发行时间，必须是严格的 `yyyy-MM-dd` 格式（如 `"2026-12-22"`），显示在插件管理卡片的元信息行。留空或格式不符时宿主忽略该字段，不影响插件加载；`tools/check_plugin.*` 会对非空但格式不符的 `releaseDate` 报错提示；
   - `abiVersion`（如 `"1.0.0"`）、`minAbiMinor`、`maxAbiMinor`（SDK 与校验工具支持，供精确 ABI 兼容声明）；
   - `minHostVersion`（如 `"1.2.2"`，宿主启动解析时强制比对）；
   - `detailKind`、`extensionPoints`（如 `["card","capsuleToast","capsuleSlot"]`）、`permissions`；
@@ -56,7 +61,7 @@
   - `executable`：插件目录内合法相对路径（如 `"my-plugin.exe"`）；
   - `args`：启动参数字符串数组；
   - `permissionPrompt`：开发者自定义授权确认文案（最多 300 字），首次启用时展示在弹窗正文；
-  - `handshakeTimeoutMs`（默认 `5000`）、`requestTimeoutMs`（默认 `8000`）、`idleTimeoutMs`（默认 `60000`）。
+  - `handshakeTimeoutMs`（默认 `5000`）、`requestTimeoutMs`（默认 `8000`）、`idleTimeoutSec`（单位秒，默认 `60`，宿主限制在 5～600 秒之间）。
 
 ---
 

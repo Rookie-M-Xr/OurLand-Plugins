@@ -5,6 +5,18 @@
 
 ---
 
+## [清单与工具同步] — 2026-12-22
+
+ABI 版本保持 `1.0.0` 不变（仅新增可选清单字段与校验规则，旧插件完全兼容）。
+
+- **官方默认插件**：新增收录番茄钟（`official/ourland-pomodoro/`，`ourland.official.pomodoro`），并在 README 与各官方插件说明中写明：官方默认插件通过 `nativeBridge` 桥接宿主原生实现，公开仓库仅收录 `plugin.json` 清单与说明文档，不包含主仓宿主源码。
+- **示例插件**：同步内置示例精简后的名称（`OurLand 仓库状态`、`版本速报`、`本地时钟心跳`），两个 D1 示例改为请求公开仓库 `Rookie-M-Xr/OurLand-Releases`；SDK 示例 02～05 的 `name` 缩短到 16 个字符以内；SDK 示例与模板中宿主不读取的 `d2.idleTimeoutMs` 改为宿主实际读取的 `d2.idleTimeoutSec`。
+- **清单字段**：`name` 最多 16 个 Unicode 字符（单行显示，超出宿主拒绝加载）；新增可选 `releaseDate`（严格 `yyyy-MM-dd`）。
+- **Schema 与校验工具**：新增 `schema/plugin.schema.json`；`tools/check_plugin.ps1` 与 `tools/check_plugin.py` 新增 `name` 长度校验与 `releaseDate` 格式校验。
+- **文档**：补充插件卸载、D2 撤销授权、`fullCard` 完整卡片页返回首页与边界滚轮切页等宿主行为说明。
+
+---
+
 ## [ABI 1.0.0] — 2026-12-22
 
 ### 新增（Initial Baseline）

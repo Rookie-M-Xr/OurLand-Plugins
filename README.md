@@ -32,7 +32,9 @@ OurLand-Plugins/
 │   ├── demo-d1-repo/                          # 官方 D1 声明式中型卡片示例（无需编译）
 │   ├── demo-d1-service/                       # 官方 D1 声明式无界面服务示例
 │   └── demo-d2-clock/                         # 官方 D2 独立窗口矢量表盘时钟示例
-├── official/                                  # OurLand 官方默认插件（ourland-shelf、ourland-perf）
+├── official/                                  # OurLand 官方默认插件（置物架 ourland-shelf、设备性能看板 ourland-perf、番茄钟 ourland-pomodoro）
+├── schema/
+│   └── plugin.schema.json                     # plugin.json 清单 JSON Schema（name 最多 16 字、可选 releaseDate 等）
 ├── templates/
 │   └── cpp-plugin-template/                   # 开箱即用的新 C++ 插件工程模板
 └── tools/
@@ -98,7 +100,7 @@ Copy-Item -Recurse templates\cpp-plugin-template ..\my-first-plugin
 cd ..\my-first-plugin
 ```
 
-编辑 `CMakeLists.txt` 顶部的 `PLUGIN_ID`（全局唯一小写 ID，如 `com.yourname.hello`）、`PLUGIN_NAME` 与 `PLUGIN_AUTHOR`。
+编辑 `CMakeLists.txt` 顶部的 `PLUGIN_ID`（全局唯一小写 ID，如 `com.yourname.hello`）、`PLUGIN_NAME`（最多 16 个字符，插件管理卡片单行显示）与 `PLUGIN_AUTHOR`。
 
 ### 第 2 步：实现必须的插件接口
 
@@ -169,3 +171,41 @@ powershell -File ..\OurLand-Plugins\tools\package_plugin.ps1 `
 - **ABI 版本管理与兼容性矩阵**：[docs/abi-versioning-and-compatibility.md](docs/abi-versioning-and-compatibility.md)
 - **变更记录与维护规范**：[CHANGELOG.md](CHANGELOG.md)
 - **推荐学习顺序**：`01-minimal-plugin` → `02-host-service-plugin` → `03-extension-register-plugin` → `04-lifecycle-plugin` → `05-abi-version-check-plugin`。
+
+---
+
+## 8. 官方默认插件（`official/`）
+
+| 目录 | 插件 ID | 名称 | `nativeBridge` | 详情类型 |
+| :--- | :--- | :--- | :--- | :--- |
+| `official/ourland-shelf/` | `ourland.official.shelf` | 置物架 | `shelf` | `fullCard` 完整卡片页 |
+| `official/ourland-perf/` | `ourland.official.perf` | 设备性能看板 | `perf` | `fullCard` 完整卡片页 |
+| `official/ourland-pomodoro/` | `ourland.official.pomodoro` | 番茄钟 | `pomodoro` | `service`（界面位于收起胶囊） |
+
+**为什么 `official/` 里没有源码？** 这三个官方默认插件的功能实现在 OurLand 宿主程序内部（原生 C++ 代码），插件本身只是一份通过 `nativeBridge` 字段桥接到宿主原生实现的 `plugin.json` 清单。因此公开仓库的 `official/` 仅收录每个插件的 `plugin.json` 清单与 `README.md` 说明，不包含主仓宿主源码，也不需要编译。`nativeBridge` 仅对上述三个已知的「官方 ID + 桥接名」组合生效，第三方插件声明的 `nativeBridge` 会在加载时被宿主剥离。
+
+## 9. 内置示例插件（`examples/demo-*`）
+
+| 目录 | 名称 | 类型 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `examples/demo-d1-repo/` | OurLand 仓库状态 | D1 中型卡片 | 请求公开仓库 `Rookie-M-Xr/OurLand-Releases` 的仓库信息，展示 Star 数等 |
+| `examples/demo-d1-service/` | 版本速报 | D1 无界面服务 | 请求公开仓库 `Rookie-M-Xr/OurLand-Releases` 的最新 Release，通过胶囊提醒展示 |
+| `examples/demo-d2-clock/` | 本地时钟心跳 | D2 独立窗口 | 宿主绘制的矢量表盘时钟独立窗口 |
+
+两个 D1 示例请求的是公开的 `Rookie-M-Xr/OurLand-Releases` 仓库，无需登录或 Token 即可正常访问。
+
+## 10. `plugin.json` 字段补充说明
+
+完整字段见 [docs/plugin-development-guide.md](docs/plugin-development-guide.md#4-pluginjson-清单规范完整字段参考)，机器可读定义见 [schema/plugin.schema.json](schema/plugin.schema.json)。
+
+- **`name`**：插件显示名，**最多 16 个 Unicode 字符**。插件管理卡片标题单行显示、不换行，超过 16 个字符的插件会被宿主拒绝加载（提示「插件 name 超过 16 个字符」）。
+- **`releaseDate`**（可选）：发行时间，必须是严格的 `yyyy-MM-dd` 格式（例如 `"2026-12-22"`），显示在插件管理卡片的元信息行（版本号、发行时间、发行人）。留空或格式不符时宿主忽略该字段，不影响加载。
+- **`author`**：发行人 / 作者，显示在插件管理卡片的元信息行。
+
+## 11. 插件管理与使用说明
+
+- **卡片布局**：插件管理页每张卡片左侧为插件名与信息区（介绍、版本号、发行时间、发行人），右侧上方为启用开关，下方为操作按钮（设置、预览、撤销授权、卸载）。
+- **卸载任意插件**：每张卡片都提供「卸载」按钮，点击后二次确认。卸载会停用插件、停止其运行（含强制结束 D2 子进程）、清理该插件的配置与已保存密钥，并删除插件目录以释放磁盘空间。官方默认插件与内置示例插件也可以卸载；卸载后不会在重启或升级后自动恢复，如需再次使用，可通过「导入文件夹」或「导入 .zip」重新安装。重新导入三个官方默认插件时，会保留其原生桥接能力。
+- **D2 插件撤销授权**：已授权的 D2 独立进程插件在管理页卡片上提供「撤销授权」按钮，点击后停用该插件并清除已保存的运行授权，下次启用时需重新确认权限。
+- **完整卡片页导航**：`fullCard` 完整卡片页在展开大卡顶部标题栏左侧显示「首页」返回按钮，点击回到首页；内容区滚动到顶部或底部边界后，继续滚动滚轮会切换展开页。
+- **网络兼容**：D1 插件的网络请求由宿主代发，兼容系统代理与 TUN Fake-IP（详见开发规范第 6 节）。

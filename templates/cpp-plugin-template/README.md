@@ -6,6 +6,7 @@
 
 ```powershell
 # 1. 复制模板到你的工作目录，并修改 CMakeLists.txt 中的 PLUGIN_ID / PLUGIN_NAME / PLUGIN_AUTHOR
+#    PLUGIN_NAME 最多 16 个字符（插件管理卡片标题单行显示，超出会被宿主拒绝加载）
 cmake -S . -B build -G "MinGW Makefiles" -DOURLAND_SDK_INCLUDE_DIR="D:\PrivateProject\OurLand-Plugins\include"
 cmake --build build -j
 

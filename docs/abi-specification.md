@@ -42,7 +42,7 @@
      │     ───────► Plugin -> Host: {"type":"publish","id":2,"title":"...","summary":"...","data":{},"ui":{},"capsuleToast":"...","capsuleSlot":"..."}
      │     ───────► Plugin -> Host: {"type":"error","id":3,"message":"..."}
      │  (请求超时: d2.requestTimeoutMs 默认 8000 ms；连续失败 3 次触发熔断 AutoDisabled)
-     ▼  (空闲超过 d2.idleTimeoutMs 默认 60000 ms，或用户停用/宿主退出)
+     ▼  (空闲超过 d2.idleTimeoutSec 默认 60 秒，或用户停用/宿主退出)
 [优雅退出]
      │  Host -> Plugin: {"type":"shutdown","id":5}  +  关闭插件 stdin 管道
      ▼  Plugin -> Host: {"type":"shutdown_ack","id":5}  并在 1500 ms 内自行退出
