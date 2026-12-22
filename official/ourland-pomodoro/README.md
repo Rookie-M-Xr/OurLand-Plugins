@@ -16,4 +16,4 @@ cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREF
 cmake --build build -j
 ```
 
-编译产物为 `build/ourland-pomodoro.dll`，与 `plugin.json` 一同放入插件目录即可由 OurLand 加载（要求与宿主 Qt 主次版本及 D3 ABI 版本 `1` 一致）。
+编译产物为 `build/ourland-pomodoro.dll`，与 `plugin.json` 一同放入插件目录即可由 OurLand 加载（要求与宿主 Qt 主次版本一致，且 D3 ABI 版本为 `3`）。

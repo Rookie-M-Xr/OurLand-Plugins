@@ -4,7 +4,7 @@
 
 ---
 
-## 1. 运行模式选型（D1 vs D2）
+## 1. 运行模式选型（D1 / D2 / D3）
 
 | 维度 | D1 声明式（`"runtime": "d1"`） | D2 独立进程（`"runtime": "d2"`） |
 | :--- | :--- | :--- |
@@ -19,8 +19,7 @@
 ## 2. 插件目录与部署规则
 
 - **用户安装目录**：OurLand 导入的第三方插件原子安装于用户数据目录的 `plugins/<plugin-id>/`。
-- **官方默认插件目录**：`<OurLand.exe 所在目录>/plugins-official/`，当前包含置物架（`ourland.official.shelf`）、设备性能看板（`ourland.official.perf`）与番茄钟（`ourland.official.pomodoro`）。三者的功能实现在宿主内部，通过 `nativeBridge` 桥接，公开插件仓库只收录其 `plugin.json` 与说明。
-- **`nativeBridge` 生效范围**：仅官方默认插件目录中的插件，以及用户通过导入重新安装的三个已知官方插件（官方 ID 与桥接名必须匹配：`ourland.official.shelf`/`shelf`、`ourland.official.perf`/`perf`、`ourland.official.pomodoro`/`pomodoro`）可以使用 `nativeBridge`；其他第三方插件声明的 `nativeBridge` 会在加载时被宿主剥离。
+- **官方默认插件目录**：`<OurLand.exe 所在目录>/plugins-official/`，当前包含置物架（`ourland.official.shelf`）、设备性能看板（`ourland.official.perf`）与番茄钟（`ourland.official.pomodoro`）。三者均已拆离宿主，作为独立源码的 D3 原生动态库插件（`ourland-pomodoro.dll` / `ourland-perf.dll` / `ourland-shelf.dll`，D3 ABI v3）在 [OurLand-Plugins](https://github.com/Rookie-M-Xr/OurLand-Plugins) 仓库 `official/` 目录维护；原有宿主内部 `nativeBridge` 桥接已废弃移除。
 - **ZIP 导入安全约束（对应 `PluginImporter.h`）**：
   - 压缩包上限 **32 MiB**，解压总体积上限 **64 MiB**，文件数上限 **500**；
   - 禁止加密 ZIP、禁止符号链接、禁止绝对路径/盘符/`..` 穿越（Zip Slip）；
@@ -56,7 +55,7 @@
   - `abiVersion`（如 `"1.0.0"`）、`minAbiMinor`、`maxAbiMinor`（SDK 与校验工具支持，供精确 ABI 兼容声明）；
   - `minHostVersion`（如 `"1.2.2"`，宿主启动解析时强制比对）；
   - `detailKind`、`extensionPoints`（如 `["card","capsuleToast","capsuleSlot"]`）、`permissions`；
-  - `settings`：声明式配置项数组，支持 `string` / `number` / `boolean` / `select` / `secret`。
+  - `settings`：声明式配置项数组，支持 `string` / `number` / `boolean` / `select` / `secret`。`select` 的 `options` 数组每一项既可以是纯字符串（显示文本与保存值相同），也可以是 `{ "label": "显示文本", "value": "保存值" }` 对象；下拉框显示 `label`，保存时写入 `value`。
 - **D3 专属字段（`d3` 对象，适用于 `runtime: "d3"`）**：
   - `entry`：插件目录内合法相对 `.dll` 路径（如 `"ourland-pomodoro.dll"`）；
   - `abiVersion`：D3 原生 ABI 版本，当前必须为 `3`；
