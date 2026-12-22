@@ -35,7 +35,7 @@ OurLand-Plugins/
 ├── sdk/
 │   └── include/ourland/
 │       └── NativePluginInterface.h            # D3 原生动态库（.dll）插件 C++/Qt6 共享接口与 C 导出 ABI
-├── official/                                  # OurLand 官方默认插件（番茄钟 ourland-pomodoro 已拆离为独立源码 D3 原生动态库插件；置物架/性能看板后续统一按 D3 模式拆离）
+├── official/                                  # OurLand 官方默认插件（番茄钟 ourland-pomodoro 与设备性能看板 ourland-perf 均已拆离为独立源码 D3 原生动态库插件；置物架待下一步按 D3 模式拆离）
 ├── schema/
 │   └── plugin.schema.json                     # plugin.json 清单 JSON Schema（name 最多 16 字、可选 releaseDate 等）
 ├── templates/
@@ -58,7 +58,7 @@ OurLand 采用**进程外强隔离**的插件架构，**不通过 `LoadLibrary` 
 | **D2 独立进程插件** | `"d2"` | `plugin.json` + 独立可执行文件（如 C++ `.exe`） | 本地计算、系统监控、交互面板、后台状态机 | 独立进程 + Windows Job Object（宿主退出自动清理）+ 首次/SHA-256 变更授权弹窗 + stdin/stdout UTF-8 JSON Lines（单行上限 64 KiB）+ 连续失败 3 次自动熔断 |
 | **D3 原生动态库插件** | `"d3"` | `plugin.json` + 同进程 Qt6 动态库（`.dll`） | 需要 100% 原生 UI/物理弹簧动效、液态分体胶囊接管或原生 `QWidget` 大卡的官方/高信任插件 | 4 个 C 符号导出校验 + D3 ABI 版本与 Qt 主次版本强校验 + 第三方高风险确认弹窗与 SHA-256 持久化 + 支持「撤销授权」与安全热卸载 |
 
-> 注：`official/ourland-pomodoro`（番茄钟）已彻底拆离私有主仓，成为本仓库内完整开源的 **D3 原生动态库（`.dll`）插件**，100% 保留原版灵动岛液态分体胶囊与物理弹簧交互；`official/ourland-shelf` 与 `official/ourland-perf` 暂仍通过受控内部 `nativeBridge` 与宿主对接，后续将统一按 D3 模式独立剥离。**宿主在加载第三方插件时会自动剥离 `nativeBridge`**，第三方插件请面向公共 D1/D2/D3 规范开发。
+> 注：`official/ourland-pomodoro`（番茄钟）与 `official/ourland-perf`（设备性能看板）均已彻底拆离私有主仓，成为本仓库内完整开源的 **D3 原生动态库（`.dll`）插件**（ABI v2），100% 保留原版灵动岛毛玻璃自绘与物理弹簧交互；仅 `official/ourland-shelf`（置物架）暂仍通过受控内部 `nativeBridge` 与宿主对接，下一步将统一按 D3 模式独立剥离。**宿主在加载第三方插件时会自动剥离 `nativeBridge`**，第三方插件请面向公共 D1/D2/D3 规范开发。
 
 ---
 
@@ -183,10 +183,10 @@ powershell -File ..\OurLand-Plugins\tools\package_plugin.ps1 `
 | 目录 | 插件 ID | 名称 | `nativeBridge` | 详情类型 |
 | :--- | :--- | :--- | :--- | :--- |
 | `official/ourland-shelf/` | `ourland.official.shelf` | 置物架 | `shelf` | `fullCard` 完整卡片页 |
-| `official/ourland-perf/` | `ourland.official.perf` | 设备性能看板 | `perf` | `fullCard` 完整卡片页 |
-| `official/ourland-pomodoro/` | `ourland.official.pomodoro` | 番茄钟 | `pomodoro` | `service`（界面位于收起胶囊） |
+| `official/ourland-perf/` | `ourland.official.perf` | 设备性能看板 | D3 动态库（`ourland-perf.dll`，独立源码） | `fullCard` 完整卡片页 |
+| `official/ourland-pomodoro/` | `ourland.official.pomodoro` | 番茄钟 | D3 动态库（`ourland-pomodoro.dll`，独立源码） | `service`（界面位于收起胶囊） |
 
-**为什么 `official/` 里没有源码？** 这三个官方默认插件的功能实现在 OurLand 宿主程序内部（原生 C++ 代码），插件本身只是一份通过 `nativeBridge` 字段桥接到宿主原生实现的 `plugin.json` 清单。因此公开仓库的 `official/` 仅收录每个插件的 `plugin.json` 清单与 `README.md` 说明，不包含主仓宿主源码，也不需要编译。`nativeBridge` 仅对上述三个已知的「官方 ID + 桥接名」组合生效，第三方插件声明的 `nativeBridge` 会在加载时被宿主剥离。
+**官方插件源码现状：** `official/ourland-pomodoro`（番茄钟）与 `official/ourland-perf`（设备性能看板）均已拆离主仓并在本仓库内提供完整 C++17/Qt6 独立源码与 CMake 工程；仅 `official/ourland-shelf`（置物架）暂留宿主内并通过受控 `nativeBridge` 对接，将在下一阶段拆离。第三方插件声明的 `nativeBridge` 会在加载时被宿主剥离。
 
 ## 9. 内置示例插件（`examples/demo-*`）
 

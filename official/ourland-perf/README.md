@@ -1,8 +1,18 @@
 # 设备性能看板（`ourland.official.perf`）
 
-OurLand 官方默认插件（`fullCard` 完整卡片页，`nativeBridge`: `perf`）。
+OurLand 官方 **D3 原生动态库（`.dll`）** 插件（`fullCard` 完整卡片页，ABI v2）。
 
-本目录不包含源码：该插件的功能实现在 OurLand 宿主程序内部，通过 `plugin.json` 中的 `nativeBridge` 字段桥接宿主原生实现。公开仓库仅收录 `plugin.json` 清单与本说明文档，不包含主仓宿主源码，也无需编译。
+该插件已从私有主仓彻底剥离，全部采样与自绘交互源码均在本目录中开源维护，通过 `sdk/include/ourland/NativePluginInterface.h` 与宿主对接：
 
-- 实时展示 CPU、内存、GPU、网络速率与高占用进程列表；
-- 默认启用，可在「管理 → 插件管理」页随时开关或拖拽调整排序，也可以卸载；卸载后不会自动恢复，如需再次使用可通过「导入文件夹」或「导入 .zip」重新安装，重新安装后仍保留原生桥接能力。停用后自动停止性能看板采样。
+- **独立后台采样线程**：`src/SystemMetrics.h/.cpp` 在独立 `QThread` 中每 1s 通过 Windows PDH / 系统 API 采集 CPU、GPU、内存、磁盘、网络上下行速率与 Top 5 进程占用；当展开大卡切出/收起且未开启收起态胶囊常驻指标时自动停止采样，零后台 CPU 消耗。
+- **毛玻璃大卡像素级自绘**：实现 `INativePlugin::paintFullCard` 与鼠标/悬停/光标/滚轮接口，完整还原横竖屏双布局、圆环进度、32 点历史折线图、CPU/内存排序切换与进程悬停提示；滚轮到达边界自动透传宿主切页。
+- **收起态胶囊内联指标**：通过 `collapsedInlineMetrics()` 与插件「设置」中的 `pinCpu` / `pinGpu` / `pinMem` 开关，在闲时收起态胶囊中按需展示 CPU/GPU/内存圆环百分比。
+
+## 本地编译（Windows / MinGW + Qt6）
+
+```powershell
+cmake -S official/ourland-perf -B build-ourland-perf -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="D:/cache-QT6/6.11.1/mingw_64"
+cmake --build build-ourland-perf -j
+```
+
+编译产物为 `ourland-perf.dll`，与本目录的 `plugin.json` 一并放入插件目录即可加载。
