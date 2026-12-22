@@ -1,0 +1,42 @@
+{
+  "id": "ourland.demo.d2-clock",
+  "name": "本地时钟心跳（D2 独立窗口）",
+  "version": "1.3.0",
+  "description": "D2 独立窗口示例：点击圆形入口弹出宿主绘制独立窗口（双层声明式画布 + 包内 PNG），点击图元/按钮同步触发胶囊提醒。",
+  "author": "OurLand",
+  "icon": "badge.png",
+  "repository": "https://github.com/Rookie-M-Xr/OurLand",
+  "homepage": "https://github.com/Rookie-M-Xr/OurLand",
+  "license": "MIT",
+  "minHostVersion": "1.2.2",
+  "apiVersion": 1,
+  "runtime": "d2",
+  "detailKind": "window",
+  "extensionPoints": ["capsule", "window", "settings"],
+  "permissions": ["process:local", "secrets"],
+  "settings": [
+    {
+      "key": "prefix",
+      "label": "展示前缀",
+      "type": "string",
+      "default": "心跳",
+      "description": "自定义展示在状态摘要前的文字标签",
+      "required": false
+    },
+    {
+      "key": "api_secret",
+      "label": "测试密钥",
+      "type": "secret",
+      "description": "仅存入 Windows 凭据管理器，插件仅汇报是否已配置而不回显明文",
+      "required": false
+    }
+  ],
+  "d2": {
+    "executable": "ourland-demo-d2-plugin.exe",
+    "permissionPrompt": "启用后将运行本地时钟辅助程序，用于实时推送时间与动态表盘画面，不会访问网络或修改本地文件。",
+    "args": [],
+    "idleTimeoutSec": 15,
+    "handshakeTimeoutMs": 5000,
+    "requestTimeoutMs": 8000
+  }
+}

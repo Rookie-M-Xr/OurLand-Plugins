@@ -1,0 +1,14 @@
+{
+  "apiVersion": 1,
+  "id": "ourland.official.shelf",
+  "name": "置物架",
+  "version": "1.3.0",
+  "author": "OurLand",
+  "description": "文件暂存置物架与剪贴板历史，支持拖入暂存、分类筛选与拖出到外部应用。",
+  "runtime": "d1",
+  "detailKind": "fullCard",
+  "defaultEnabled": true,
+  "nativeBridge": "shelf",
+  "extensionPoints": ["expandedCard"],
+  "permissions": ["host:shelf", "host:clipboard"]
+}

@@ -1,0 +1,14 @@
+{
+  "apiVersion": 1,
+  "id": "ourland.official.perf",
+  "name": "设备性能看板",
+  "version": "1.3.0",
+  "author": "OurLand",
+  "description": "实时展示 CPU、内存、GPU、网络速率与进程占用趋势的完整卡片页。",
+  "runtime": "d1",
+  "detailKind": "fullCard",
+  "defaultEnabled": true,
+  "nativeBridge": "perf",
+  "extensionPoints": ["expandedCard"],
+  "permissions": ["host:system-metrics"]
+}
