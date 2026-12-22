@@ -316,8 +316,15 @@ void setupShelfNativeWindow(QWidget *w, IShelfPopupOwner *owner, const QSize &si
     applyShelfNativeDwmChrome(w);
     QScreen *screen = owner && owner->ownerScreen() ? owner->ownerScreen()
                                                : QGuiApplication::primaryScreen();
-    const QRect geo = screen ? screen->geometry() : QRect(0, 0, 960, 720);
-    w->move(geo.center() - QPoint(w->width() / 2, w->height() / 2));
+    const QRect geo = screen ? screen->availableGeometry() : QRect(0, 0, 960, 720);
+    // Move explicitly before show(): this marks the window as positioned
+    // (Qt::WA_Moved), so the native window is placed here before it becomes
+    // visible instead of first appearing at the platform default position.
+    int x = geo.center().x() - w->width() / 2;
+    int y = geo.center().y() - w->height() / 2;
+    x = qBound(geo.left(), x, qMax(geo.left(), geo.left() + geo.width() - w->width()));
+    y = qBound(geo.top(), y, qMax(geo.top(), geo.top() + geo.height() - w->height()));
+    w->move(x, y);
 }
 
 class ShelfIconButton final : public QPushButton
