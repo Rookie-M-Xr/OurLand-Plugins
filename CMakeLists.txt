@@ -32,8 +32,13 @@ if(MINGW)
     endif()
 endif()
 
+option(OURLAND_BUILD_OFFICIAL "Build official standalone C++17 D2 plugins" ON)
 option(OURLAND_BUILD_EXAMPLES "Build the 5 zero-dependency C++17 SDK plugin examples" ON)
 option(OURLAND_BUILD_DEMO_D2_CLOCK "Also build legacy demo-d2-clock (requires Qt6 if configured)" OFF)
+
+if(OURLAND_BUILD_OFFICIAL)
+    add_subdirectory(official/ourland-pomodoro)
+endif()
 
 if(OURLAND_BUILD_EXAMPLES)
     add_subdirectory(examples/01-minimal-plugin)

@@ -57,7 +57,10 @@
           "default": {},
           "description": { "type": "string" },
           "required": { "type": "boolean" },
-          "options": { "type": "array" }
+          "options": { "type": "array" },
+          "min": { "type": "number" },
+          "max": { "type": "number" },
+          "step": { "type": "number", "exclusiveMinimum": 0 }
         }
       }
     },

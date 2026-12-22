@@ -32,7 +32,7 @@ OurLand-Plugins/
 │   ├── demo-d1-repo/                          # 官方 D1 声明式中型卡片示例（无需编译）
 │   ├── demo-d1-service/                       # 官方 D1 声明式无界面服务示例
 │   └── demo-d2-clock/                         # 官方 D2 独立窗口矢量表盘时钟示例
-├── official/                                  # OurLand 官方默认插件（置物架 ourland-shelf、设备性能看板 ourland-perf、番茄钟 ourland-pomodoro）
+├── official/                                  # OurLand 官方默认插件（番茄钟 ourland-pomodoro 已拆离为独立源码 D2 插件；置物架/性能看板暂保留 nativeBridge）
 ├── schema/
 │   └── plugin.schema.json                     # plugin.json 清单 JSON Schema（name 最多 16 字、可选 releaseDate 等）
 ├── templates/
@@ -54,7 +54,7 @@ OurLand 采用**进程外强隔离**的插件架构，**不通过 `LoadLibrary` 
 | **D1 声明式插件** | `"d1"` | 仅需单个 `plugin.json`，零二进制代码 | 定时拉取 HTTPS JSON API 并渲染卡片/胶囊 | 强制 HTTPS、域名白名单、防 SSRF（兼容系统代理与 TUN Fake-IP）、响应上限 512 KiB |
 | **D2 独立进程插件** | `"d2"` | `plugin.json` + 独立可执行文件（如 C++ `.exe`） | 本地计算、系统监控、交互面板、后台状态机 | 独立进程 + Windows Job Object（宿主退出自动清理）+ 首次/SHA-256 变更授权弹窗 + stdin/stdout UTF-8 JSON Lines（单行上限 64 KiB）+ 连续失败 3 次自动熔断 |
 
-> 注：`official/` 中的官方默认插件通过受控内部 `nativeBridge` 字段与宿主原生能力对接；**宿主在加载第三方插件时会自动剥离 `nativeBridge`**，第三方插件必须且只需面向公共 D1/D2 协议开发。
+> 注：`official/ourland-pomodoro`（番茄钟）已率先彻底拆离私有主仓，成为本仓库内完整开源、零 Qt 依赖的 **D2 独立进程 C++17 插件**；`official/ourland-shelf` 与 `official/ourland-perf` 暂仍通过受控内部 `nativeBridge` 字段与宿主原生能力对接，将在后续阶段按相同模式逐个拆离。**宿主在加载第三方插件时会自动剥离 `nativeBridge`**，第三方插件必须且只需面向公共 D1/D2 协议开发。
 
 ---
 

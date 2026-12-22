@@ -2,13 +2,38 @@
   "apiVersion": 1,
   "id": "ourland.official.pomodoro",
   "name": "番茄钟",
-  "version": "1.3.0",
+  "version": "2.0.0",
   "author": "OurLand",
-  "description": "收起胶囊上的专注倒计时（专注模式），右键「专注模式」进入准备，支持开始、暂停、继续与结束；专注时长在「管理→设置」中调整。",
-  "runtime": "d1",
-  "detailKind": "service",
+  "releaseDate": "2026-12-22",
+  "repository": "https://github.com/Rookie-M-Xr/OurLand-Plugins",
+  "homepage": "https://github.com/Rookie-M-Xr/OurLand-Plugins/tree/main/official/ourland-pomodoro",
+  "license": "MIT",
+  "minHostVersion": "1.2.2",
+  "description": "独立进程（D2）番茄专注倒计时：提供可置顶圆环倒计时窗口、胶囊常驻进度、右键快捷控制与完成提醒；专注时长在插件「设置」中调整。",
+  "runtime": "d2",
+  "detailKind": "window",
   "defaultEnabled": true,
-  "nativeBridge": "pomodoro",
-  "extensionPoints": ["capsule", "contextMenu"],
-  "permissions": []
+  "extensionPoints": ["capsule", "window", "contextMenu", "settings"],
+  "permissions": ["process:local"],
+  "settings": [
+    {
+      "key": "focusMinutes",
+      "label": "专注时长（分钟）",
+      "type": "number",
+      "default": 25,
+      "min": 1,
+      "max": 120,
+      "step": 1,
+      "description": "单轮专注倒计时时长，范围 1～120 分钟。",
+      "required": false
+    }
+  ],
+  "d2": {
+    "executable": "ourland-pomodoro.exe",
+    "args": [],
+    "permissionPrompt": "启用后将运行官方番茄钟独立进程，用于维护专注倒计时状态机并向胶囊推送进度与完成提醒，不会访问网络或修改本地文件。",
+    "idleTimeoutSec": 60,
+    "handshakeTimeoutMs": 5000,
+    "requestTimeoutMs": 8000
+  }
 }
