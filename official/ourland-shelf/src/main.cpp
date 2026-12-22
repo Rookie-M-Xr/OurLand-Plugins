@@ -1078,22 +1078,24 @@ private:
     QRectF clipboardItemRect(int index, const QRectF &list) const
     {
         const qreal y = list.top() + qreal(index) * kRowH - m_clipScroll;
-        const QRectF r(list.left(), y, list.width(), kRowH - 2.0);
+        const QRectF r(list.left(), y, list.width(), kRowH);
         if (r.bottom() < list.top() + 2.0 || r.top() > list.bottom() - 2.0)
             return {};
         return r;
     }
     QRectF clipboardPinRect(const QRectF &row) const
     {
-        return QRectF(row.left() + 4.0, row.center().y() - 7.0, 14.0, 14.0);
+        return QRectF(row.left() + 42.0, row.center().y() - 7.0, 14.0, 14.0);
     }
     QRectF clipboardThumbRect(const QRectF &row) const
     {
-        return QRectF(row.left() + 22.0, row.top() + 3.0, 32.0, row.height() - 6.0);
+        const qreal s = 22.0;
+        return QRectF(clipboardPinRect(row).right() + 6.0,
+                      row.center().y() - s * 0.5, s, s);
     }
     QRectF clipboardDeleteRect(const QRectF &row) const
     {
-        return QRectF(row.right() - 18.0, row.center().y() - 7.0, 14.0, 14.0);
+        return QRectF(row.right() - 20.0, row.center().y() - 7.0, 14.0, 14.0);
     }
     QRectF clipboardSettingsRect(const QRectF &body) const
     {
