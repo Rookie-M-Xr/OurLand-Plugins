@@ -1,22 +1,19 @@
-# 番茄钟（`ourland.official.pomodoro`）
+# OurLand 官方番茄钟插件（`ourland.official.pomodoro`）
 
-OurLand 官方默认插件，已彻底从私有主仓剥离，改造为**完全独立源码、独立进程（D2）**的纯 C++17 插件（零 Qt 依赖，仅依赖本仓库公开的 `OurLand::PluginSDK` 与 C++17 标准库）。
+OurLand 官方默认插件，已彻底从私有主仓剥离为独立源码的 **D3 原生动态库（`.dll`）插件**，100% 保留原版灵动岛收起态胶囊的液态分体物理弹簧动效与完整点按交互。
 
-## 功能特点
+## 核心能力
 
-- **独立进程状态机**：由 `ourland-pomodoro.exe` 独立维护「准备就绪 / 专注中 / 已暂停 / 专注完成」倒计时状态机，通过 `keepAlive` 协议在倒计时活跃期间常驻、空闲后自动退出释放内存。
-- **双层声明式倒计时窗口**：点击大卡插件圆点或右键菜单打开可置顶独立窗口，包含动态进度圆环、大字倒计时、±5 分钟快捷微调及开始/暂停/继续/结束按钮。
-- **胶囊常驻进度与完成提醒**：专注/暂停期间自动在收起态胶囊显示常驻槽位（`capsuleSlot`），倒计时归零自动推送胶囊完成提醒（`capsuleToast`）。
-- **右键动态快捷控制**：通过通用 `contextMenu` 扩展点按当前状态动态注册「开始专注 / 暂停专注 / 继续专注 / 结束专注 / 打开番茄钟」。
-- **声明式设置项**：专注时长（1～120 分钟，默认 25 分钟）直接在「管理 → 插件 → 设置」中配置并即时热推送到插件进程。
+- **原版液态分体胶囊动效**：通过 D3 `INativePlugin` 通用胶囊接管扩展点（`collapsedCapsuleShape` / `paintCollapsedCapsule` / `tickAnimation`），内置 5 组 240Hz 子步进物理弹簧，还原准备态（橙色时钟 +「开始专注」）、运行态（进度圆环 + `mm:ss` + 暂停按钮分体）、暂停态（「继续」展开 + 红色结束方块）及完成态（绿色对勾 +「已专注 Xs」+ 1.6s 自动回准备态）。
+- **横竖屏自适应**：完整支持顶/底横屏与左/右竖屏收起态布局。
+- **右键快捷控制**：实现 `contextMenuActions` / `onContextMenuAction`，根据空闲 / 准备 / 运行 / 暂停 / 完成状态动态呈现快捷菜单。
+- **专注时长声明式设置**：在 OurLand「管理 → 插件 → 番茄钟 → 设置」中调整 `focusMinutes`（1～120 分钟，默认 25 分钟），修改后通过 `onSettingsChanged` 即时生效。
 
-## 独立编译方式（MinGW / CMake）
-
-在 `OurLand-Plugins` 仓库根目录执行：
+## 独立编译（Windows MinGW + Qt6）
 
 ```powershell
-cmake -S official/ourland-pomodoro -B build-pomodoro -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
-cmake --build build-pomodoro -j
+cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="D:/cache-QT6/6.11.1/mingw_64"
+cmake --build build -j
 ```
 
-产物位于 `build-pomodoro/ourland-pomodoro.exe`，默认在 MinGW 下静态链接 `libgcc / libstdc++ / winpthread`，仅依赖 Windows 系统 DLL，可直接与本目录 `plugin.json` 一起打包为 `.zip` 或放入 OurLand 插件目录使用。
+编译产物为 `build/ourland-pomodoro.dll`，与 `plugin.json` 一同放入插件目录即可由 OurLand 加载（要求与宿主 Qt 主次版本及 D3 ABI 版本 `1` 一致）。

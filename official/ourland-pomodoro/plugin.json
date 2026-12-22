@@ -2,19 +2,19 @@
   "apiVersion": 1,
   "id": "ourland.official.pomodoro",
   "name": "番茄钟",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "author": "OurLand",
   "releaseDate": "2026-12-22",
   "repository": "https://github.com/Rookie-M-Xr/OurLand-Plugins",
   "homepage": "https://github.com/Rookie-M-Xr/OurLand-Plugins/tree/main/official/ourland-pomodoro",
   "license": "MIT",
   "minHostVersion": "1.2.2",
-  "description": "独立进程（D2）番茄专注倒计时：提供可置顶圆环倒计时窗口、胶囊常驻进度、右键快捷控制与完成提醒；专注时长在插件「设置」中调整。",
-  "runtime": "d2",
-  "detailKind": "window",
+  "description": "原生动态库（D3）番茄专注倒计时：完整保留收起态胶囊液态分体展开、圆环进度、按压回弹与暂停/继续/结束交互动效；专注时长在插件「设置」中调整。",
+  "runtime": "d3",
+  "detailKind": "service",
   "defaultEnabled": true,
-  "extensionPoints": ["capsule", "window", "contextMenu", "settings"],
-  "permissions": ["process:local"],
+  "extensionPoints": ["capsule", "contextMenu", "settings"],
+  "permissions": ["native:inprocess"],
   "settings": [
     {
       "key": "focusMinutes",
@@ -28,12 +28,9 @@
       "required": false
     }
   ],
-  "d2": {
-    "executable": "ourland-pomodoro.exe",
-    "args": [],
-    "permissionPrompt": "启用后将运行官方番茄钟独立进程，用于维护专注倒计时状态机并向胶囊推送进度与完成提醒，不会访问网络或修改本地文件。",
-    "idleTimeoutSec": 60,
-    "handshakeTimeoutMs": 5000,
-    "requestTimeoutMs": 8000
+  "d3": {
+    "entry": "ourland-pomodoro.dll",
+    "abiVersion": 1,
+    "permissionPrompt": "启用后将加载官方番茄钟原生动态库（D3），在收起态胶囊中提供液态分体倒计时、进度圆环与快捷控制动效。"
   }
 }
