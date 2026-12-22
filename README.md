@@ -35,7 +35,7 @@ OurLand-Plugins/
 ├── sdk/
 │   └── include/ourland/
 │       └── NativePluginInterface.h            # D3 原生动态库（.dll）插件 C++/Qt6 共享接口与 C 导出 ABI
-├── official/                                  # OurLand 官方默认插件（番茄钟 ourland-pomodoro 与设备性能看板 ourland-perf 均已拆离为独立源码 D3 原生动态库插件；置物架待下一步按 D3 模式拆离）
+├── official/                                  # OurLand 官方默认插件（番茄钟 ourland-pomodoro、设备性能看板 ourland-perf 与置物架 ourland-shelf 均已全部拆离为独立源码 D3 原生动态库插件（ABI v3））
 ├── schema/
 │   └── plugin.schema.json                     # plugin.json 清单 JSON Schema（name 最多 16 字、可选 releaseDate 等）
 ├── templates/

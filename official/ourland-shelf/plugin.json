@@ -2,13 +2,37 @@
   "apiVersion": 1,
   "id": "ourland.official.shelf",
   "name": "置物架",
-  "version": "1.3.0",
+  "version": "2.0.0",
   "author": "OurLand",
-  "description": "文件暂存置物架与剪贴板历史，支持拖入暂存、分类筛选与拖出到外部应用。",
-  "runtime": "d1",
+  "releaseDate": "2026-12-22",
+  "repository": "https://github.com/Rookie-M-Xr/OurLand-Plugins",
+  "homepage": "https://github.com/Rookie-M-Xr/OurLand-Plugins/tree/main/official/ourland-shelf",
+  "license": "MIT",
+  "minHostVersion": "1.2.2",
+  "description": "原生动态库（D3）文件暂存置物架与剪贴板历史：支持拖入暂存、分类筛选、批量管理、剪贴板图文历史与拖出到外部应用。",
+  "runtime": "d3",
   "detailKind": "fullCard",
   "defaultEnabled": true,
-  "nativeBridge": "shelf",
-  "extensionPoints": ["expandedCard"],
-  "permissions": ["host:shelf", "host:clipboard"]
+  "extensionPoints": [
+    "expandedCard",
+    "settings"
+  ],
+  "permissions": [
+    "native:inprocess"
+  ],
+  "settings": [
+    {
+      "key": "clipboardHistory",
+      "label": "开启剪贴板历史",
+      "type": "boolean",
+      "default": false,
+      "description": "监听系统剪贴板文本与图片历史，在置物架右侧实时展示并支持一键复制、置顶与预览。",
+      "required": false
+    }
+  ],
+  "d3": {
+    "entry": "ourland-shelf.dll",
+    "abiVersion": 3,
+    "permissionPrompt": "启用后将加载官方置物架原生动态库（D3），在展开大卡中提供文件暂存拖入/拖出、分类管理与剪贴板历史功能。"
+  }
 }
