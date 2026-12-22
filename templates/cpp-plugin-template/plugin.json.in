@@ -4,6 +4,7 @@
   "version": "@PROJECT_VERSION@",
   "description": "基于 OurLand C++17 插件模板创建的新插件。",
   "author": "@PLUGIN_AUTHOR@",
+  "releaseDate": "",
   "license": "MIT",
   "apiVersion": 1,
   "abiVersion": "1.0.0",
@@ -16,7 +17,7 @@
     "executable": "@PLUGIN_EXE_NAME@",
     "args": [],
     "permissionPrompt": "请在此用通俗语言说明本插件会执行什么操作、访问哪些资源。",
-    "idleTimeoutMs": 60000,
+    "idleTimeoutSec": 60,
     "handshakeTimeoutMs": 5000,
     "requestTimeoutMs": 8000
   }

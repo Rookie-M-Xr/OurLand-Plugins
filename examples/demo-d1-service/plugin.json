@@ -1,6 +1,6 @@
 {
   "id": "ourland.demo.d1-service",
-  "name": "版本速报（D1 无界面服务）",
+  "name": "版本速报",
   "version": "1.0.0",
   "description": "无界面服务型示例：点击圆形入口直接后台请求最新 Release 并通过胶囊提醒展示，不占卡片也不开独立窗口。",
   "author": "OurLand",
@@ -14,7 +14,7 @@
   "extensionPoints": ["capsule"],
   "permissions": ["network:api.github.com"],
   "d1": {
-    "url": "https://api.github.com/repos/Rookie-M-Xr/OurLand/releases/latest",
+    "url": "https://api.github.com/repos/Rookie-M-Xr/OurLand-Releases/releases/latest",
     "method": "GET",
     "allowedDomains": ["api.github.com"],
     "maxResponseBytes": 65536,

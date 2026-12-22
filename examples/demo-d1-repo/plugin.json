@@ -1,6 +1,6 @@
 {
   "id": "ourland.demo.d1-repo",
-  "name": "OurLand 仓库状态（D1 中型卡片）",
+  "name": "OurLand 仓库状态",
   "version": "1.3.0",
   "description": "D1 中型卡片示例：点击圆形入口替换中间歌词列展示高频组件卡片，并在无歌胶囊常驻位显示 Star 数。",
   "author": "OurLand",
@@ -18,8 +18,8 @@
       "key": "owner_repo",
       "label": "目标仓库",
       "type": "string",
-      "default": "Rookie-M-Xr/OurLand",
-      "description": "格式 owner/repo，例如 Rookie-M-Xr/OurLand",
+      "default": "Rookie-M-Xr/OurLand-Releases",
+      "description": "格式 owner/repo，例如 Rookie-M-Xr/OurLand-Releases",
       "required": true
     },
     {

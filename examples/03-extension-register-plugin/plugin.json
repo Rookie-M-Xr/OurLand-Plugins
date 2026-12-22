@@ -1,6 +1,6 @@
 {
   "id": "demo.sdk.extension-register",
-  "name": "SDK 示例 03 · 功能注册与交互画布",
+  "name": "SDK 示例 03 · 交互画布",
   "version": "1.0.0",
   "description": "演示插件向宿主注册独立窗口/卡片扩展、声明式 2D Canvas 绘图与按钮动作回调。",
   "author": "OurLand SDK",
@@ -16,7 +16,7 @@
     "executable": "extension-register-plugin.exe",
     "args": [],
     "permissionPrompt": "本示例将注册一个带交互按钮与矢量仪表盘的扩展窗口，所有绘制均由宿主安全渲染。",
-    "idleTimeoutMs": 60000,
+    "idleTimeoutSec": 60,
     "handshakeTimeoutMs": 5000,
     "requestTimeoutMs": 5000
   }

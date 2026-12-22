@@ -1,6 +1,6 @@
 {
   "id": "demo.sdk.host-service",
-  "name": "SDK 示例 02 · 宿主服务调用",
+  "name": "SDK 示例 02 · 宿主服务",
   "version": "1.0.0",
   "description": "演示插件如何调用宿主提供的胶囊提醒、胶囊常驻位、配置项与受控凭据服务。",
   "author": "OurLand SDK",
@@ -39,7 +39,7 @@
     "executable": "host-service-plugin.exe",
     "args": [],
     "permissionPrompt": "本示例将向灵动岛胶囊发送提醒与常驻状态，并读取你在插件设置中填写的选项。",
-    "idleTimeoutMs": 45000,
+    "idleTimeoutSec": 45,
     "handshakeTimeoutMs": 5000,
     "requestTimeoutMs": 5000
   }

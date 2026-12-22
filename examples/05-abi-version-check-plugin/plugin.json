@@ -1,6 +1,6 @@
 {
   "id": "demo.sdk.abi-version-check",
-  "name": "SDK 示例 05 · ABI 版本兼容检查",
+  "name": "SDK 示例 05 · 兼容检查",
   "version": "1.0.0",
   "description": "演示插件声明 ABI Major/Minor/能力需求，并在握手期与宿主版本执行完整 6 场景兼容性校验。",
   "author": "OurLand SDK",
@@ -18,7 +18,7 @@
     "executable": "abi-version-check-plugin.exe",
     "args": [],
     "permissionPrompt": "本示例用于演示插件在握手阶段主动校验宿主 ABI 版本与能力位掩码，不兼容时安全拒绝启动。",
-    "idleTimeoutMs": 30000,
+    "idleTimeoutSec": 30,
     "handshakeTimeoutMs": 5000,
     "requestTimeoutMs": 5000
   }

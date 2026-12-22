@@ -1,6 +1,6 @@
 {
   "id": "ourland.demo.d2-clock",
-  "name": "本地时钟心跳（D2 独立窗口）",
+  "name": "本地时钟心跳",
   "version": "1.3.0",
   "description": "D2 独立窗口示例：点击圆形入口弹出宿主绘制独立窗口（双层声明式画布 + 包内 PNG），点击图元/按钮同步触发胶囊提醒。",
   "author": "OurLand",

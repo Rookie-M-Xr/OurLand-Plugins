@@ -1,6 +1,6 @@
 {
   "id": "demo.sdk.lifecycle",
-  "name": "SDK 示例 04 · 生命周期与资源释放",
+  "name": "SDK 示例 04 · 生命周期",
   "version": "1.0.0",
   "description": "演示插件启动后台采样线程、互斥锁保护共享状态，以及在 shutdown/EOF 时优雅停机并释放全部资源。",
   "author": "OurLand SDK",
@@ -16,7 +16,7 @@
     "executable": "lifecycle-plugin.exe",
     "args": [],
     "permissionPrompt": "本示例在独立进程内启动一个轻量计数线程，并在收到宿主退出指令时 1.5 秒内优雅回收线程与内存。",
-    "idleTimeoutMs": 30000,
+    "idleTimeoutSec": 30,
     "handshakeTimeoutMs": 5000,
     "requestTimeoutMs": 5000
   }

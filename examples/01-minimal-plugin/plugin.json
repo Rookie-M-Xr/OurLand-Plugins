@@ -16,7 +16,7 @@
     "executable": "minimal-plugin.exe",
     "args": [],
     "permissionPrompt": "最小示例插件仅通过标准输入输出返回静态文本，不访问网络或本地文件。",
-    "idleTimeoutMs": 30000,
+    "idleTimeoutSec": 30,
     "handshakeTimeoutMs": 5000,
     "requestTimeoutMs": 5000
   }
