@@ -210,9 +210,9 @@ def check_manifest_obj(
                 errors.append(f"d3.entry 必须为合法相对路径: {entry!r}")
             elif plugin_root.exists() and not (plugin_root / entry).exists():
                 warnings.append(f"源码目录尚未编译生成 {entry}（打包分发前请先编译）")
-            abi_ver = d3.get("abiVersion", 1)
-            if abi_ver != 1:
-                errors.append(f"不支持的 d3.abiVersion（当前宿主支持 1）: {abi_ver!r}")
+            abi_ver = d3.get("abiVersion", 2)
+            if abi_ver != 2:
+                errors.append(f"不支持的 d3.abiVersion（当前宿主支持 2）: {abi_ver!r}")
             prompt = str(d3.get("permissionPrompt", obj.get("permissionPrompt", ""))).strip()
             if len(prompt) > 300:
                 warnings.append(f"permissionPrompt 超过 300 字（当前 {len(prompt)} 字），宿主将截断")
