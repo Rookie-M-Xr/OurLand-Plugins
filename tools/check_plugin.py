@@ -8,6 +8,7 @@ OurLand 插件元数据、ABI 兼容性与打包安全校验工具（纯 Python 
 """
 
 import argparse
+from datetime import datetime
 import json
 import os
 import re
@@ -66,6 +67,28 @@ def check_manifest_obj(
     name = str(obj.get("name", "")).strip()
     if not name:
         errors.append("name 不能为空")
+    # name: at most 16 Unicode code points (host shows it on one line and rejects longer names).
+    name_chars = sum(1 for ch in name if not (0xDC00 <= ord(ch) <= 0xDFFF))
+    if name and name_chars > 16:
+        errors.append(f"name 超过 16 个字符（当前 {name_chars} 个）: {name!r}")
+
+    # releaseDate: optional, strict yyyy-MM-dd. Host silently ignores invalid values,
+    # so report them here to help authors notice.
+    if "releaseDate" in obj and obj["releaseDate"] is not None:
+        rd_raw = obj["releaseDate"]
+        if not isinstance(rd_raw, str):
+            errors.append("releaseDate 必须是字符串（yyyy-MM-dd）")
+        else:
+            rd = rd_raw.strip()
+            if rd:
+                valid = re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", rd) is not None
+                if valid:
+                    try:
+                        datetime.strptime(rd, "%Y-%m-%d")
+                    except ValueError:
+                        valid = False
+                if not valid:
+                    errors.append(f"releaseDate 格式非法（须为严格的 yyyy-MM-dd，如 2026-12-22）: {rd!r}")
 
     ver = str(obj.get("version", "")).strip()
     if not ver:

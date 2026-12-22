@@ -73,6 +73,37 @@ function Test-OnePluginDir([string]$dirPath) {
     if ([string]::IsNullOrWhiteSpace([string]$obj.name)) {
         $errs.Add("name 不能为空")
     }
+    # name: at most 16 Unicode code points (host shows it on one line and rejects longer names).
+    $nameText = ([string]$obj.name).Trim()
+    if (-not [string]::IsNullOrWhiteSpace($nameText)) {
+        $nameChars = 0
+        for ($i = 0; $i -lt $nameText.Length; $i++) {
+            if (-not [char]::IsLowSurrogate($nameText[$i])) { $nameChars++ }
+        }
+        if ($nameChars -gt 16) {
+            $errs.Add("name 超过 16 个字符（当前 $nameChars 个）: '$nameText'")
+        }
+    }
+
+    # releaseDate: optional, strict yyyy-MM-dd. Host silently ignores invalid values,
+    # so report them here to help authors notice.
+    $rdProp = $obj.PSObject.Properties['releaseDate']
+    if ($null -ne $rdProp -and $null -ne $rdProp.Value) {
+        if ($rdProp.Value -isnot [string]) {
+            $errs.Add("releaseDate 必须是字符串（yyyy-MM-dd）")
+        } else {
+            $rd = $rdProp.Value.Trim()
+            if ($rd.Length -gt 0) {
+                $parsed = [datetime]::MinValue
+                $ok = ($rd -cmatch '^\d{4}-\d{2}-\d{2}$') -and [datetime]::TryParseExact(
+                    $rd, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture,
+                    [Globalization.DateTimeStyles]::None, [ref]$parsed)
+                if (-not $ok) {
+                    $errs.Add("releaseDate 格式非法（须为严格的 yyyy-MM-dd，如 2026-12-22）: '$rd'")
+                }
+            }
+        }
+    }
 
     $apiVer = if ($null -ne $obj.apiVersion) { [int]$obj.apiVersion } else { 1 }
     if ($apiVer -ne $hostAbiVec[0]) {
