@@ -30,7 +30,7 @@
   ],
   "d3": {
     "entry": "ourland-pomodoro.dll",
-    "abiVersion": 3,
+    "abiVersion": 4,
     "permissionPrompt": "启用后将加载官方番茄钟原生动态库（D3），在收起态胶囊中提供液态分体倒计时、进度圆环与快捷控制动效。"
   }
 }

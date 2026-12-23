@@ -81,7 +81,7 @@
       "required": ["entry"],
       "properties": {
         "entry": { "type": "string", "description": "插件目录内的相对 .dll 动态库路径。" },
-        "abiVersion": { "type": "integer", "const": 3, "description": "D3 原生插件 ABI 版本，当前必须为 3。" },
+        "abiVersion": { "type": "integer", "const": 4, "description": "D3 原生插件 ABI 版本，当前必须为 4。" },
         "permissionPrompt": { "type": "string", "maxLength": 300 }
       }
     }

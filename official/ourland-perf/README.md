@@ -1,6 +1,6 @@
 # 设备性能看板（`ourland.official.perf`）
 
-OurLand 官方 **D3 原生动态库（`.dll`）** 插件（`fullCard` 完整卡片页，D3 ABI v3）。
+OurLand 官方 **D3 原生动态库（`.dll`）** 插件（`fullCard` 完整卡片页，D3 ABI v4）。
 
 该插件已从私有主仓彻底剥离，全部采样与自绘交互源码均在本目录中开源维护，通过 `sdk/include/ourland/NativePluginInterface.h` 与宿主对接：
 

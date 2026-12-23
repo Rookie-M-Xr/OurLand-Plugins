@@ -169,8 +169,8 @@ function Test-OnePluginDir([string]$dirPath) {
         } elseif (-not (Test-Path (Join-Path $dirPath $entry))) {
             $warns.Add("尚未编译生成 $entry（打包分发前请先编译）")
         }
-        if ($null -ne $obj.d3.abiVersion -and [int]$obj.d3.abiVersion -ne 3) {
-            $errs.Add("不支持的 d3.abiVersion（当前宿主支持 3）: $($obj.d3.abiVersion)")
+        if ($null -ne $obj.d3.abiVersion -and [int]$obj.d3.abiVersion -ne 4) {
+            $errs.Add("不支持的 d3.abiVersion（当前宿主支持 4）: $($obj.d3.abiVersion)")
         }
     }
 

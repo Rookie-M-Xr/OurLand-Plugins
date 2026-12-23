@@ -32,7 +32,7 @@
   ],
   "d3": {
     "entry": "ourland-shelf.dll",
-    "abiVersion": 3,
+    "abiVersion": 4,
     "permissionPrompt": "启用后将加载官方置物架原生动态库（D3），在展开大卡中提供文件暂存拖入/拖出、分类管理与剪贴板历史功能。"
   }
 }
