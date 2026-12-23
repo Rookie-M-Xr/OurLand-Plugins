@@ -10,6 +10,7 @@ param(
     [string]$ZipPath = "",
     [string[]]$ScanDirs = @(),
     [string]$HostAbi = "1.0.0",
+    [string]$HostD3Abi = "4.0",
     [string]$HostVersion = "1.2.2"
 )
 
@@ -42,7 +43,29 @@ function Test-SafeRelPath([string]$rel) {
     return $true
 }
 
+function Parse-D3Abi($v) {
+    if ($v -is [int] -or $v -is [long] -or $v -is [double]) {
+        $n = [int]$v
+        if ($n -lt 0 -or [double]$n -ne [double]$v) { throw "非法 d3.abiVersion: $v" }
+        if ($n -ge 1000) { return @([int][math]::Floor($n / 1000), ($n % 1000)) }
+        return @($n, 0)
+    }
+    $s = ([string]$v).Trim()
+    if ($s -match '^[vV]?(\d+)(?:\.(\d+))?$') {
+        if ([string]::IsNullOrEmpty($Matches[2])) {
+            $n = [int]$Matches[1]
+            if ($n -ge 1000) { return @([int][math]::Floor($n / 1000), ($n % 1000)) }
+            return @($n, 0)
+        }
+        $min = [int]$Matches[2]
+        if ($min -ge 1000) { throw "非法 d3.abiVersion 次版本: $v" }
+        return @([int]$Matches[1], $min)
+    }
+    throw "非法 d3.abiVersion: $v"
+}
+
 $hostAbiVec = Parse-SemVer $HostAbi
+$hostD3AbiVec = Parse-D3Abi $HostD3Abi
 $hostVerVec = Parse-SemVer $HostVersion
 
 function Test-OnePluginDir([string]$dirPath) {
@@ -169,8 +192,17 @@ function Test-OnePluginDir([string]$dirPath) {
         } elseif (-not (Test-Path (Join-Path $dirPath $entry))) {
             $warns.Add("尚未编译生成 $entry（打包分发前请先编译）")
         }
-        if ($null -ne $obj.d3.abiVersion -and [int]$obj.d3.abiVersion -ne 4) {
-            $errs.Add("不支持的 d3.abiVersion（当前宿主支持 4）: $($obj.d3.abiVersion)")
+        if ($null -ne $obj.d3.abiVersion -and -not [string]::IsNullOrWhiteSpace([string]$obj.d3.abiVersion)) {
+            try {
+                $d3Abi = Parse-D3Abi $obj.d3.abiVersion
+                if ($d3Abi[0] -ne $hostD3AbiVec[0]) {
+                    $errs.Add("d3.abiVersion 主版本不兼容：插件为 v$($d3Abi[0]).$($d3Abi[1])，宿主支持 v$($hostD3AbiVec[0]).$($hostD3AbiVec[1])")
+                } elseif ($d3Abi[1] -gt $hostD3AbiVec[1]) {
+                    $errs.Add("d3.abiVersion 次版本高于宿主：插件需要 v$($d3Abi[0]).$($d3Abi[1])，宿主仅支持 v$($hostD3AbiVec[0]).$($hostD3AbiVec[1])")
+                }
+            } catch {
+                $errs.Add("$_")
+            }
         }
     }
 

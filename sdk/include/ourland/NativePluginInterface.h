@@ -1,5 +1,22 @@
 #pragma once
 
+/*
+ * OurLand D3 Native Plugin ABI (Major.Minor)
+ *
+ * ==========================================================================
+ * D3 ABI 演进铁律（严格遵守，确保老插件向后兼容不闪退）：
+ *   1. 严禁重排、删除或修改已有虚函数的声明顺序、参数列表与返回值签名。
+ *   2. 新增非破坏性能力时，只允许在接口类定义【末尾】追加带默认实现的虚函数，
+ *      并递增 OURLAND_D3_ABI_MINOR（插件可通过 host->hostAbiMinor() 探测能力）。
+ *   3. 仅在发生破坏性接口变更、编译器/ABI 切换或 Qt 主次版本升级时，
+ *      才递增 OURLAND_D3_ABI_MAJOR 并将 OURLAND_D3_ABI_MINOR 重置为 0。
+ *   4. 兼容性判定规则：
+ *      - 同 Major 且 插件 Minor <= 宿主 Minor：完全兼容，老插件免重编直接运行。
+ *      - 同 Major 且 插件 Minor >  宿主 Minor：宿主过旧，禁止实例化并在管理页提示升级。
+ *      - 不同 Major：主版本不兼容，禁止实例化并在管理页提示更新插件或主程序。
+ * ==========================================================================
+ */
+
 #include <QColor>
 #include <QPainter>
 #include <QPainterPath>
@@ -30,8 +47,26 @@ class QWidget;
 
 namespace OurLandNative {
 
-#define OURLAND_D3_ABI_VERSION 4
+#define OURLAND_D3_ABI_MAJOR 4
+#define OURLAND_D3_ABI_MINOR 0
+#define OURLAND_D3_MAKE_ABI(major, minor) (((major) * 1000) + (minor))
+#define OURLAND_D3_ABI_VERSION OURLAND_D3_MAKE_ABI(OURLAND_D3_ABI_MAJOR, OURLAND_D3_ABI_MINOR)
+
+inline constexpr int kNativePluginAbiMajor = OURLAND_D3_ABI_MAJOR;
+inline constexpr int kNativePluginAbiMinor = OURLAND_D3_ABI_MINOR;
 inline constexpr uint32_t kNativePluginAbiVersion = OURLAND_D3_ABI_VERSION;
+
+// Decodes both legacy single-integer ABI values (e.g. 3 -> 3.0, 4 -> 4.0)
+// and Major.Minor encoded values (e.g. 4000 -> 4.0, 4001 -> 4.1).
+inline constexpr int nativeAbiMajor(int encoded)
+{
+    return encoded >= 1000 ? (encoded / 1000) : encoded;
+}
+
+inline constexpr int nativeAbiMinor(int encoded)
+{
+    return encoded >= 1000 ? (encoded % 1000) : 0;
+}
 
 enum class NativeLogLevel : int {
     Debug = 0,
@@ -118,6 +153,9 @@ public:
     // Extended generic helpers (ABI v4): unified host log entry & per-plugin config file.
     virtual void log(NativeLogLevel level, const QString &message) = 0;
     virtual QString configFilePath() const = 0;
+
+    // Extended generic helpers (ABI v4.0+): query host minor version for optional capability probing.
+    virtual int hostAbiMinor() const { return kNativePluginAbiMinor; }
 };
 
 class INativePlugin {

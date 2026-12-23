@@ -81,7 +81,13 @@
       "required": ["entry"],
       "properties": {
         "entry": { "type": "string", "description": "插件目录内的相对 .dll 动态库路径。" },
-        "abiVersion": { "type": "integer", "const": 4, "description": "D3 原生插件 ABI 版本，当前必须为 4。" },
+        "abiVersion": {
+          "oneOf": [
+            { "type": "string", "pattern": "^v?[0-9]+(\\.[0-9]+)?$" },
+            { "type": "integer", "minimum": 1 }
+          ],
+          "description": "可选。D3 原生插件 ABI 版本（推荐 Major.Minor 字符串如 \"4.0\"，兼容旧整数 4 或编码整数 4000）；省略时以动态库导出的 ourland_d3_abi_version() 为准。"
+        },
         "permissionPrompt": { "type": "string", "maxLength": 300 }
       }
     }

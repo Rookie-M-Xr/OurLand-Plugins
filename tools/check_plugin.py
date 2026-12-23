@@ -50,12 +50,35 @@ def is_safe_rel_path(rel: str) -> bool:
     return all(p not in (".", "..") for p in parts)
 
 
+def parse_d3_abi(val) -> Tuple[int, int]:
+    if isinstance(val, bool):
+        raise ValueError(f"非法 d3.abiVersion: {val!r}")
+    if isinstance(val, int):
+        if val < 0:
+            raise ValueError(f"非法 d3.abiVersion: {val!r}")
+        return (val // 1000, val % 1000) if val >= 1000 else (val, 0)
+    if isinstance(val, str):
+        s = val.strip()
+        m = re.match(r"^[vV]?(\d+)(?:\.(\d+))?$", s)
+        if not m:
+            raise ValueError(f"非法 d3.abiVersion: {val!r}")
+        if m.group(2) is None:
+            encoded = int(m.group(1))
+            return (encoded // 1000, encoded % 1000) if encoded >= 1000 else (encoded, 0)
+        maj, minor = int(m.group(1)), int(m.group(2))
+        if minor >= 1000:
+            raise ValueError(f"非法 d3.abiVersion 次版本: {val!r}")
+        return maj, minor
+    raise ValueError(f"非法 d3.abiVersion 类型: {val!r}")
+
+
 def check_manifest_obj(
     obj: dict,
     plugin_root: Path,
     host_abi: Tuple[int, int, int],
     host_ver: Tuple[int, int, int],
     is_official: bool,
+    host_d3_abi: Tuple[int, int] = (4, 0),
 ) -> Tuple[List[str], List[str]]:
     errors: List[str] = []
     warnings: List[str] = []
@@ -210,9 +233,19 @@ def check_manifest_obj(
                 errors.append(f"d3.entry 必须为合法相对路径: {entry!r}")
             elif plugin_root.exists() and not (plugin_root / entry).exists():
                 warnings.append(f"源码目录尚未编译生成 {entry}（打包分发前请先编译）")
-            abi_ver = d3.get("abiVersion", 4)
-            if abi_ver != 4:
-                errors.append(f"不支持的 d3.abiVersion（当前宿主支持 4）: {abi_ver!r}")
+            if "abiVersion" in d3 and d3.get("abiVersion") not in (None, ""):
+                try:
+                    d3_maj, d3_min = parse_d3_abi(d3.get("abiVersion"))
+                    if d3_maj != host_d3_abi[0]:
+                        errors.append(
+                            f"d3.abiVersion 主版本不兼容：插件为 v{d3_maj}.{d3_min}，宿主支持 v{host_d3_abi[0]}.{host_d3_abi[1]}"
+                        )
+                    elif d3_min > host_d3_abi[1]:
+                        errors.append(
+                            f"d3.abiVersion 次版本高于宿主：插件需要 v{d3_maj}.{d3_min}，宿主仅支持 v{host_d3_abi[0]}.{host_d3_abi[1]}"
+                        )
+                except ValueError as exc:
+                    errors.append(str(exc))
             prompt = str(d3.get("permissionPrompt", obj.get("permissionPrompt", ""))).strip()
             if len(prompt) > 300:
                 warnings.append(f"permissionPrompt 超过 300 字（当前 {len(prompt)} 字），宿主将截断")
@@ -220,7 +253,7 @@ def check_manifest_obj(
     return errors, warnings
 
 
-def check_zip(zip_path: Path, host_abi, host_ver) -> Tuple[List[str], List[str]]:
+def check_zip(zip_path: Path, host_abi, host_ver, host_d3_abi=(4, 0)) -> Tuple[List[str], List[str]]:
     errors: List[str] = []
     warnings: List[str] = []
     size = zip_path.stat().st_size
@@ -258,13 +291,13 @@ def check_zip(zip_path: Path, host_abi, host_ver) -> Tuple[List[str], List[str]]
                 errors.append("plugin.json 超过 64 KiB 上限")
             else:
                 obj = json.loads(manifest_bytes.decode("utf-8"))
-                e, w = check_manifest_obj(obj, Path("__zip__"), host_abi, host_ver, False)
+                e, w = check_manifest_obj(obj, Path("__zip__"), host_abi, host_ver, False, host_d3_abi)
                 errors.extend(e)
                 warnings.extend(w)
     return errors, warnings
 
 
-def check_dir(plugin_dir: Path, host_abi, host_ver) -> Tuple[List[str], List[str]]:
+def check_dir(plugin_dir: Path, host_abi, host_ver, host_d3_abi=(4, 0)) -> Tuple[List[str], List[str]]:
     manifest_path = plugin_dir / "plugin.json"
     if not manifest_path.is_file():
         return [f"缺少 plugin.json: {manifest_path}"], []
@@ -278,7 +311,7 @@ def check_dir(plugin_dir: Path, host_abi, host_ver) -> Tuple[List[str], List[str
     if not isinstance(obj, dict):
         return ["plugin.json 根节点必须是 JSON 对象"], []
     is_official = "official" in [p.lower() for p in plugin_dir.parts]
-    return check_manifest_obj(obj, plugin_dir, host_abi, host_ver, is_official)
+    return check_manifest_obj(obj, plugin_dir, host_abi, host_ver, is_official, host_d3_abi)
 
 
 def main() -> int:
@@ -286,10 +319,12 @@ def main() -> int:
     parser.add_argument("targets", nargs="+", help="插件目录、.zip 文件，或配合 --all 指定父目录")
     parser.add_argument("--all", action="store_true", help="递归扫描目录下所有包含 plugin.json 的子目录")
     parser.add_argument("--host-abi", default="1.0.0", help="目标宿主 ABI 版本（默认 1.0.0）")
+    parser.add_argument("--host-d3-abi", default="4.0", help="目标宿主 D3 原生 ABI 版本（默认 4.0）")
     parser.add_argument("--host-version", default="1.2.2", help="目标宿主软件版本（默认 1.2.2）")
     args = parser.parse_args()
 
     host_abi = parse_semver(args.host_abi)
+    host_d3_abi = parse_d3_abi(args.host_d3_abi)
     host_ver = parse_semver(args.host_version)
 
     items: List[Path] = []
@@ -304,9 +339,9 @@ def main() -> int:
     total_errors = 0
     for item in items:
         if item.is_file() and item.suffix.lower() == ".zip":
-            errs, warns = check_zip(item, host_abi, host_ver)
+            errs, warns = check_zip(item, host_abi, host_ver, host_d3_abi)
         else:
-            errs, warns = check_dir(item, host_abi, host_ver)
+            errs, warns = check_dir(item, host_abi, host_ver, host_d3_abi)
 
         status = "PASS" if not errs else "FAIL"
         print(f"[{status}] {item}")
