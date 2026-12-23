@@ -19,7 +19,7 @@
 ## 2. 插件目录与部署规则
 
 - **用户安装目录**：OurLand 导入的第三方插件原子安装于用户数据目录的 `plugins/<plugin-id>/`。
-- **官方默认插件目录**：`<OurLand.exe 所在目录>/plugins-official/`，当前包含置物架（`ourland.official.shelf`）、设备性能看板（`ourland.official.perf`）与番茄钟（`ourland.official.pomodoro`）。三者均已拆离宿主，作为独立源码的 D3 原生动态库插件（`ourland-pomodoro.dll` / `ourland-perf.dll` / `ourland-shelf.dll`，D3 ABI v3）在 [OurLand-Plugins](https://github.com/Rookie-M-Xr/OurLand-Plugins) 仓库 `official/` 目录维护；原有宿主内部 `nativeBridge` 桥接已废弃移除。
+- **官方默认插件目录**：`<OurLand.exe 所在目录>/plugins-official/`，当前包含置物架（`ourland.official.shelf`）、设备性能看板（`ourland.official.perf`）与番茄钟（`ourland.official.pomodoro`）。三者均已拆离宿主，作为独立源码的 D3 原生动态库插件（`ourland-pomodoro.dll` / `ourland-perf.dll` / `ourland-shelf.dll`，D3 ABI v4）在 [OurLand-Plugins](https://github.com/Rookie-M-Xr/OurLand-Plugins) 仓库 `official/` 目录维护；原有宿主内部 `nativeBridge` 桥接已废弃移除。
 - **ZIP 导入安全约束（对应 `PluginImporter.h`）**：
   - 压缩包上限 **32 MiB**，解压总体积上限 **64 MiB**，文件数上限 **500**；
   - 禁止加密 ZIP、禁止符号链接、禁止绝对路径/盘符/`..` 穿越（Zip Slip）；
@@ -99,3 +99,40 @@
 - **内置组件（13 种）**：`col`、`row`、`stack`、`text`、`badge`、`button`、`icon`、`progress`、`ring`、`sparkline`、`divider`、`spacer`、`canvas`。
 - **Canvas 矢量图元（12 种）**：`rect`、`roundRect`、`circle`、`ellipse`、`line`、`polyline`、`arc`、`path`、`text`、`icon`、`image`、`group`。
 - **语义化主题色**：推荐使用 `fg`、`muted`、`accent`、`surface`、`surfaceAlt`、`border`、`success`、`warning`、`danger`、`info`，自动适配明暗主题。
+
+---
+
+## 8. 插件独立配置文件与统一日志入口
+
+### 8.1 每插件独立配置文件
+
+OurLand 采用两层配置存储，避免多个插件的设置混写在一个大文件中：
+
+- **全局插件注册表**（`<configDir>/plugins.json`，`schemaVersion: 2`）：仅记录宿主级元数据（`enabled`、`order`、`autoDisabled`、`approvedSha256` 等）；
+- **插件独立配置文件**（`<configDir>/plugins/<safePluginId>.json`）：每个插件保存自己的公开设置，例如 `ourland.official.perf.json`：
+  ```json
+  {
+    "schemaVersion": 1,
+    "pluginId": "ourland.official.perf",
+    "settings": {
+      "showBattery": true
+    }
+  }
+  ```
+- **旧配置自动无感迁移**：启动时若旧版 `plugins.json` 仍带有某插件的 `settings` 且对应独立文件尚不存在，宿主会自动迁移写入独立文件；已存在独立文件时以独立文件为准。
+- **敏感凭据隔离**：`type: "secret"` 字段绝不写入配置文件，统一保存在 Windows 凭据管理器中。
+
+### 8.2 插件日志统一写入软件主体日志
+
+所有类型插件的日志均统一写入 OurLand 主体日志（`%LOCALAPPDATA%\OurLand\logs\OurLand-YYYYMMDD.log`），采用统一等宽级别格式 `YYYY-MM-DD HH:MM:SS.mmm [DEBUG]/[INFO ]/[WARN ]/[ERROR] [Plugin:<pluginId>] ...`，并自动遵循用户在「管理 → 设置 → 日志」中配置的自动清理周期（默认 30 天）：
+
+- **D3 原生插件（ABI v4）**：
+  - 通过 `host->log(OurLandNative::NativeLogLevel::Debug | Info | Warn | Error, message)` 写入主体日志；
+  - 通过 `host->configFilePath()` 获取当前插件的独立配置文件绝对路径；
+  - 请仅记录关键生命周期与异常/告警事件，严禁在高频采样或动画定时器中刷屏输出。
+- **D2 子进程插件（JSON-RPC）**：
+  - 握手消息 `initialize` 中附带 `"configFilePath"` 字段，同时子进程环境变量 `OURLAND_PLUGIN_CONFIG_FILE` 也会注入该路径；
+  - 通过 stdout 输出单行 JSON：`{"type":"log","level":"debug|info|warn|error","message":"..."}` 即可写入主体日志；
+  - 直接写往 `stderr` 的内容也会由宿主按行转发并标记 `[stderr]` 记录为 `[WARN ]`。
+- **D1 声明式插件**：
+  - 由宿主 `PluginD1Runner` 自动将请求失败、限流退避（HTTP 429/403）、URL/IP 拦截及 304 缓存复用记录到主体日志，插件无需额外声明。

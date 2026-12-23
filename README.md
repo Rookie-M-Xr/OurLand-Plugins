@@ -35,7 +35,7 @@ OurLand-Plugins/
 ├── sdk/
 │   └── include/ourland/
 │       └── NativePluginInterface.h            # D3 原生动态库（.dll）插件 C++/Qt6 共享接口与 C 导出 ABI
-├── official/                                  # OurLand 官方默认插件（番茄钟 ourland-pomodoro、设备性能看板 ourland-perf 与置物架 ourland-shelf 均已全部拆离为独立源码 D3 原生动态库插件（ABI v3））
+├── official/                                  # OurLand 官方默认插件（番茄钟 ourland-pomodoro、设备性能看板 ourland-perf 与置物架 ourland-shelf 均已全部拆离为独立源码 D3 原生动态库插件（ABI v4））
 ├── schema/
 │   └── plugin.schema.json                     # plugin.json 清单 JSON Schema（name 最多 16 字、可选 releaseDate 等）
 ├── templates/
@@ -58,15 +58,17 @@ OurLand 提供三档插件运行模式：D1 声明式与 D2 独立进程插件�
 | **D2 独立进程插件** | `"d2"` | `plugin.json` + 独立可执行文件（如 C++ `.exe`） | 本地计算、系统监控、交互面板、后台状态机 | 独立进程 + Windows Job Object（宿主退出自动清理）+ 首次/SHA-256 变更授权弹窗 + stdin/stdout UTF-8 JSON Lines（单行上限 64 KiB）+ 连续失败 3 次自动熔断 |
 | **D3 原生动态库插件** | `"d3"` | `plugin.json` + 同进程 Qt6 动态库（`.dll`） | 需要 100% 原生 UI/物理弹簧动效、液态分体胶囊接管或原生 `QWidget` 大卡的官方/高信任插件 | 4 个 C 符号导出校验 + D3 ABI 版本与 Qt 主次版本强校验 + 第三方高风险确认弹窗与 SHA-256 持久化 + 支持「撤销授权」与安全热卸载 |
 
-> 注：番茄钟（`official/ourland-pomodoro`）、设备性能看板（`official/ourland-perf`）与置物架（`official/ourland-shelf`）三大官方默认插件均已彻底拆离私有主仓，成为本仓库内完整开源的 **D3 原生动态库（`.dll`）插件**（D3 ABI v3），100% 保留原版灵动岛毛玻璃自绘、物理弹簧交互与系统级文件拖放。原有的宿主内部 `nativeBridge` 桥接已随剥离一并废弃移除。
+> 注：番茄钟（`official/ourland-pomodoro`）、设备性能看板（`official/ourland-perf`）与置物架（`official/ourland-shelf`）三大官方默认插件均已彻底拆离私有主仓，成为本仓库内完整开源的 **D3 原生动态库（`.dll`）插件**（D3 ABI v4），100% 保留原版灵动岛毛玻璃自绘、物理弹簧交互与系统级文件拖放。原有的宿主内部 `nativeBridge` 桥接已随剥离一并废弃移除。
 
-**D3 ABI v3 通用扩展点**（见 `sdk/include/ourland/NativePluginInterface.h`，宿主不做任何业务特判）：
+**D3 ABI v4 通用扩展点**（见 `sdk/include/ourland/NativePluginInterface.h`，宿主不做任何业务特判）：
 
 - **收起态胶囊接管**：`wantsCollapsedCapsule()`、`collapsedCapsuleShape()`、`paintCollapsedCapsule()`、`tickAnimation()` 与收起态鼠标事件，可自定义液态分体胶囊与动画；
 - **通用 `fullCard` 展开大卡**（ABI v2）：`wantsFullCardPage()`、`paintFullCard()` 及鼠标、悬停、滚轮、右键与拖放事件（`onFullCardDragEnter` / `onFullCardDrop` 等）；滚轮到达内部滚动边界时返回 `false`，由宿主无缝切换展开页；宿主统一绘制毛玻璃底板、底部页码点与左上角「首页」返回按钮；
 - **收起态内联指标**（ABI v2）：`collapsedInlineMetrics()` 在闲时收起态胶囊中展示圆环指标；
 - **全局文件拖放目标**（ABI v3）：`wantsGlobalDropTarget()` 让宿主在收起态或其它展开页也能把系统文件拖入路由给该插件；
-- **宿主交互锁**（ABI v3）：`setHostInteractionLock(bool)` 在插件弹出子窗口或执行系统级拖出期间阻止宿主失焦自动收起。
+- **宿主交互锁**（ABI v3）：`setHostInteractionLock(bool)` 在插件弹出子窗口或执行系统级拖出期间阻止宿主失焦自动收起；
+- **统一主体日志入口**（ABI v4）：`log(NativeLogLevel, message)` 将插件日志直接写入 OurLand 主体日志（自动附加 `[Plugin:<pluginId>]` 前缀，共享日志自动清理周期）；
+- **插件独立配置文件路径**（ABI v4）：`configFilePath()` 返回该插件专属独立配置文件绝对路径（`config/plugins/<safePluginId>.json`）。
 
 ---
 
@@ -190,9 +192,9 @@ powershell -File ..\OurLand-Plugins\tools\package_plugin.ps1 `
 
 | 目录 | 插件 ID | 名称 | 运行模式 | 详情类型 | 功能说明 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `official/ourland-pomodoro/` | `ourland.official.pomodoro` | 番茄钟 | D3 动态库（`ourland-pomodoro.dll`，独立源码，ABI v3） | `service`（界面位于收起胶囊） | 番茄专注倒计时，收起态液态分体胶囊与 240Hz 物理弹簧动效，右键快捷控制 |
-| `official/ourland-perf/` | `ourland.official.perf` | 设备性能看板 | D3 动态库（`ourland-perf.dll`，独立源码，ABI v3） | `fullCard` 完整卡片页 | CPU / GPU / 内存 / 磁盘 / 网络速率、Top 5 进程与同卡设备电量监控，可选收起态内联圆环指标 |
-| `official/ourland-shelf/` | `ourland.official.shelf` | 置物架 | D3 动态库（`ourland-shelf.dll`，独立源码，ABI v3） | `fullCard` 完整卡片页 | 文件暂存、分类筛选、搜索与批量管理、系统级文件拖入/拖出与剪贴板历史 |
+| `official/ourland-pomodoro/` | `ourland.official.pomodoro` | 番茄钟 | D3 动态库（`ourland-pomodoro.dll`，独立源码，ABI v4） | `service`（界面位于收起胶囊） | 番茄专注倒计时，收起态液态分体胶囊与 240Hz 物理弹簧动效，右键快捷控制 |
+| `official/ourland-perf/` | `ourland.official.perf` | 设备性能看板 | D3 动态库（`ourland-perf.dll`，独立源码，ABI v4） | `fullCard` 完整卡片页 | CPU / GPU / 内存 / 磁盘 / 网络速率、Top 5 进程与同卡设备电量监控，可选收起态内联圆环指标 |
+| `official/ourland-shelf/` | `ourland.official.shelf` | 置物架 | D3 动态库（`ourland-shelf.dll`，独立源码，ABI v4） | `fullCard` 完整卡片页 | 文件暂存、分类筛选、搜索与批量管理、系统级文件拖入/拖出与剪贴板历史 |
 
 **官方插件源码现状：** 三个官方默认插件均已拆离主仓，在本仓库内提供完整 C++17/Qt6 独立源码与 CMake 工程，各目录下的 `README.md` 有编译说明。
 
