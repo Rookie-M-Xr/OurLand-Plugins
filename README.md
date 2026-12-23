@@ -68,7 +68,8 @@ OurLand 提供三档插件运行模式：D1 声明式与 D2 独立进程插件�
 - **全局文件拖放目标**（ABI v3）：`wantsGlobalDropTarget()` 让宿主在收起态或其它展开页也能把系统文件拖入路由给该插件；
 - **宿主交互锁**（ABI v3）：`setHostInteractionLock(bool)` 在插件弹出子窗口或执行系统级拖出期间阻止宿主失焦自动收起；
 - **统一主体日志入口**（ABI v4）：`log(NativeLogLevel, message)` 将插件日志直接写入 OurLand 主体日志（自动附加 `[Plugin:<pluginId>]` 前缀，共享日志自动清理周期）；
-- **插件独立配置文件路径**（ABI v4）：`configFilePath()` 返回该插件专属独立配置文件绝对路径（`config/plugins/<safePluginId>.json`）。
+- **插件独立配置文件路径**（ABI v4）：`configFilePath()` 返回该插件专属独立配置文件绝对路径（`config/plugins/<safePluginId>.json`）；
+- **D3 ABI `Major.Minor` 向后兼容模型**（ABI v4.0+）：`OURLAND_D3_MAKE_ABI(major, minor)` 编码（`4000` = `v4.0`，自动兼容旧单整数 `3`/`4`），`INativePluginHost::hostAbiMinor()` 支持能力探测；遵循「虚表末尾追加」演进铁律，同 `Major` 且插件 `Minor <= 宿主 Minor` 时老插件免重编无缝加载；不兼容插件不再静默消失，而是在「插件」管理页清晰标注版本差异、禁止加载并保留卸载入口。
 
 ---
 

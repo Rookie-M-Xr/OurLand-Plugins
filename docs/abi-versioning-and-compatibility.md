@@ -91,3 +91,22 @@ D2 进程启动后的首条消息为 `initialize`。基于本仓库 `plugin_sdk.
    - 当必须升级 `ABI Major`（如 `1.x` → `2.0`）时：在 `OurLand-Plugins` 仓库为旧主版本保留长期维护分支（如 `abi/v1`）与 Git Tag（如 `sdk-v1.x.y`）；宿主侧可按 `apiVersion` 路由至对应版本的 `Runner` 适配器，给予生态至少 6 个月的双版本过渡窗口。
 5. **变更记录强制要求**：
    - 任何涉及 `include/ourland_plugin/` 的提交必须同步更新 `CHANGELOG.md`，写明版本号、影响范围与迁移指引。
+
+---
+
+## 6. D3 原生动态库 ABI（`Major.Minor`）演进与兼容规范
+
+除 D1/D2 进程外协议的 `apiVersion` 外，同进程 Qt6 动态库插件（D3）在 `sdk/include/ourland/NativePluginInterface.h` 中采用独立的 **`Major.Minor` 向后兼容编码**：
+
+1. **编码格式**：
+   - `OURLAND_D3_MAKE_ABI(major, minor) = major * 1000 + minor`（当前为 `4.0` → `4000`）；
+   - 辅助函数 `nativeAbiMajor(encoded)` 与 `nativeAbiMinor(encoded)` 自动兼容旧单整数（如 `3` → `3.0`、`4` → `4.0`）与新编码整数（`4000` → `4.0`、`4001` → `4.1`）。
+2. **虚表末尾追加铁律**：
+   - 严禁重排、删除或修改 `INativePluginHost` / `INativePlugin` 中已有虚函数的声明顺序与签名；
+   - 新增非破坏性能力时，只允许在接口类定义**末尾**追加带默认实现的虚函数，并递增 `OURLAND_D3_ABI_MINOR`（插件可通过 `host->hostAbiMinor()` 按需探测宿主次版本）；
+   - 仅在发生破坏性接口变更、编译器/ABI 切换或 Qt 主次版本升级时，才递增 `OURLAND_D3_ABI_MAJOR` 并将 `Minor` 归零。
+3. **兼容判定与管理页可见性**：
+   - **同 `Major` 且 插件 `Minor <= 宿主 Minor`**：完全兼容，老插件免重编直接加载运行；
+   - **同 `Major` 且 插件 `Minor > 宿主 Minor`**：宿主版本过旧，禁止实例化并在管理页展示「需升级主程序」徽章与升级指引；
+   - **不同 `Major`**：主版本不兼容，禁止实例化并在管理页展示「ABI 不兼容」徽章与版本差异说明；
+   - `plugin.json` 中的 `d3.abiVersion` 为**可选字段**（推荐写 `"4.0"`）；无论清单声明不兼容还是 DLL 运行时 `ourland_d3_abi_version()` 探测不兼容，宿主均**绝不调用 `create()`**（清单预检不兼容时连 `LoadLibrary` 也不调用），同时在管理页正常显示卡片、锁定启用/预览/设置按钮并保留「卸载」入口。
