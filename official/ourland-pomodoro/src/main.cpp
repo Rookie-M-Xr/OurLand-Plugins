@@ -218,6 +218,12 @@ public:
         Q_UNUSED(pluginDir);
         m_host = host;
         applySettings(settings);
+        if (m_host) {
+            m_host->log(OurLandNative::NativeLogLevel::Info,
+                        QStringLiteral("pomodoro loaded focus=%1m config=%2")
+                            .arg(m_focusMinutes)
+                            .arg(m_host->configFilePath()));
+        }
 
         m_timer = new QTimer();
         m_timer->setInterval(100);
@@ -236,7 +242,10 @@ public:
         m_paused = false;
         m_ready = false;
         m_done = false;
-        m_host = nullptr;
+        if (m_host) {
+            m_host->log(OurLandNative::NativeLogLevel::Info, QStringLiteral("pomodoro unloaded"));
+            m_host = nullptr;
+        }
     }
 
     void onSettingsChanged(const QVariantMap &settings) override
@@ -780,6 +789,12 @@ private:
 
     void completeSession(bool playSound)
     {
+        if (m_host) {
+            m_host->log(OurLandNative::NativeLogLevel::Info,
+                        QStringLiteral("pomodoro session completed focus=%1m playSound=%2")
+                            .arg(m_focusMinutes)
+                            .arg(playSound ? 1 : 0));
+        }
         if (m_running && m_clock.isValid()) {
             const qint64 elapsed = m_clock.elapsed();
             m_remainMs = qMax(qint64(0), m_remainMs - elapsed);

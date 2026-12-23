@@ -30,7 +30,15 @@ class QWidget;
 
 namespace OurLandNative {
 
-inline constexpr uint32_t kNativePluginAbiVersion = 3;
+#define OURLAND_D3_ABI_VERSION 4
+inline constexpr uint32_t kNativePluginAbiVersion = OURLAND_D3_ABI_VERSION;
+
+enum class NativeLogLevel : int {
+    Debug = 0,
+    Info = 1,
+    Warn = 2,
+    Error = 3
+};
 
 struct NativeMenuAction {
     QString id;
@@ -106,6 +114,10 @@ public:
     // Extended generic helpers (ABI v3): prevent host auto-collapse while a plugin
     // shows child popups or runs an OS modal drag-out loop.
     virtual void setHostInteractionLock(bool locked) { Q_UNUSED(locked); }
+
+    // Extended generic helpers (ABI v4): unified host log entry & per-plugin config file.
+    virtual void log(NativeLogLevel level, const QString &message) = 0;
+    virtual QString configFilePath() const = 0;
 };
 
 class INativePlugin {

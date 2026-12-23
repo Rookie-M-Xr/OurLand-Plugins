@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ourland/NativePluginInterface.h>
+
 #include <QByteArray>
 #include <QDebug>
 #include <QFile>
@@ -9,14 +11,47 @@
 #  include <io.h>
 #endif
 
+inline OurLandNative::INativePluginHost *&ourLandShelfLogHost()
+{
+    static OurLandNative::INativePluginHost *s_host = nullptr;
+    return s_host;
+}
+
+inline void ourLandSetShelfLogHost(OurLandNative::INativePluginHost *host)
+{
+    ourLandShelfLogHost() = host;
+}
+
 inline void ourLandLogDebug(const QString &msg)
 {
-    qDebug().noquote() << "[ourland-shelf]" << msg;
+    if (auto *h = ourLandShelfLogHost())
+        h->log(OurLandNative::NativeLogLevel::Debug, msg);
+    else
+        qDebug().noquote() << "[ourland-shelf]" << msg;
+}
+
+inline void ourLandLogInfo(const QString &msg)
+{
+    if (auto *h = ourLandShelfLogHost())
+        h->log(OurLandNative::NativeLogLevel::Info, msg);
+    else
+        qInfo().noquote() << "[ourland-shelf]" << msg;
 }
 
 inline void ourLandLogWarn(const QString &msg)
 {
-    qWarning().noquote() << "[ourland-shelf]" << msg;
+    if (auto *h = ourLandShelfLogHost())
+        h->log(OurLandNative::NativeLogLevel::Warn, msg);
+    else
+        qWarning().noquote() << "[ourland-shelf]" << msg;
+}
+
+inline void ourLandLogError(const QString &msg)
+{
+    if (auto *h = ourLandShelfLogHost())
+        h->log(OurLandNative::NativeLogLevel::Error, msg);
+    else
+        qCritical().noquote() << "[ourland-shelf]" << msg;
 }
 
 inline bool ourLandWriteFileFlushed(const QString &path, const QByteArray &data)

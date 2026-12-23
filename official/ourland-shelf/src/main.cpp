@@ -2,6 +2,7 @@
 
 #include "ClipboardHistory.h"
 #include "FileShelf.h"
+#include "ShelfCompat.h"
 #include "ShelfPopups.h"
 
 #include <QApplication>
@@ -260,6 +261,7 @@ public:
     {
         Q_UNUSED(pluginDir);
         m_host = host;
+        ourLandSetShelfLogHost(host);
 
         m_shelf = new FileShelf(this);
         m_shelf->load();
@@ -295,6 +297,13 @@ public:
         });
 
         onSettingsChanged(settings);
+        if (m_host) {
+            m_host->log(NativeLogLevel::Info,
+                        QStringLiteral("shelf loaded items=%1 clipboard=%2 config=%3")
+                            .arg(m_shelf ? m_shelf->count() : 0)
+                            .arg(m_clipHistory ? m_clipHistory->count() : 0)
+                            .arg(m_host->configFilePath()));
+        }
         return true;
     }
 
@@ -327,7 +336,11 @@ public:
             delete m_shelf;
             m_shelf = nullptr;
         }
-        m_host = nullptr;
+        if (m_host) {
+            m_host->log(NativeLogLevel::Info, QStringLiteral("shelf unloaded"));
+            m_host = nullptr;
+        }
+        ourLandSetShelfLogHost(nullptr);
     }
 
     void onSettingsChanged(const QVariantMap &settings) override

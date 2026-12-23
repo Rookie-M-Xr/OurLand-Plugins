@@ -556,6 +556,12 @@ public:
         else
             QMetaObject::invokeMethod(m_metrics, "warmup", Qt::QueuedConnection);
         syncBatteryService();
+        if (m_host) {
+            m_host->log(NativeLogLevel::Info,
+                        QStringLiteral("perf monitor loaded showBattery=%1 config=%2")
+                            .arg(m_showBattery ? 1 : 0)
+                            .arg(m_host->configFilePath()));
+        }
         return true;
     }
 
@@ -570,7 +576,10 @@ public:
         m_processIconCache.clear();
         m_batteryDevices.clear();
         m_batteryAlerted.clear();
-        m_host = nullptr;
+        if (m_host) {
+            m_host->log(NativeLogLevel::Info, QStringLiteral("perf monitor unloaded"));
+            m_host = nullptr;
+        }
     }
 
     void onSettingsChanged(const QVariantMap &settings) override
@@ -1131,6 +1140,10 @@ private:
         m_metrics = new SystemMetrics;
         m_thread = new QThread;
         m_metrics->moveToThread(m_thread);
+        QObject::connect(m_metrics, &SystemMetrics::warningOccurred, this, [this](const QString &msg) {
+            if (m_host)
+                m_host->log(NativeLogLevel::Warn, msg);
+        }, Qt::QueuedConnection);
         QObject::connect(m_metrics, &SystemMetrics::updated, this, [this]() {
             onMetricsUpdated();
         }, Qt::QueuedConnection);

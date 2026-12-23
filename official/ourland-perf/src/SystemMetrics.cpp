@@ -178,8 +178,12 @@ bool SystemMetrics::ensureQuery()
     if (m_query)
         return true;
     PDH_HQUERY query = nullptr;
-    if (PdhOpenQueryW(nullptr, 0, &query) != ERROR_SUCCESS)
+    const PDH_STATUS openSt = PdhOpenQueryW(nullptr, 0, &query);
+    if (openSt != ERROR_SUCCESS) {
+        emit warningOccurred(QStringLiteral("PDH PdhOpenQueryW failed status=0x%1")
+                                 .arg(static_cast<qulonglong>(openSt), 0, 16));
         return false;
+    }
     m_query = query;
 
     PDH_HCOUNTER cpu = nullptr;

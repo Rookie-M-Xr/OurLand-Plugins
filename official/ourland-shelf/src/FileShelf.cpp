@@ -165,12 +165,20 @@ void FileShelf::load()
 {
     m_items.clear();
     invalidateVisibleOrder();
-    QFile f(storePath());
-    if (!f.exists() || !f.open(QIODevice::ReadOnly | QIODevice::Text))
+    const QString path = storePath();
+    QFile f(path);
+    if (!f.exists())
         return;
-    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
-    if (!doc.isObject())
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        ourLandLogWarn(QStringLiteral("shelf load open fail path=%1 err=%2").arg(path, f.errorString()));
         return;
+    }
+    QJsonParseError pe{};
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &pe);
+    if (pe.error != QJsonParseError::NoError || !doc.isObject()) {
+        ourLandLogWarn(QStringLiteral("shelf load parse fail path=%1 err=%2").arg(path, pe.errorString()));
+        return;
+    }
     const QJsonObject root = doc.object();
     for (const QJsonValue &cv : root.value(QStringLiteral("categories")).toArray()) {
         const QString name = cv.toString().trimmed();
@@ -249,9 +257,12 @@ bool FileShelf::save() const
     const QByteArray json = QJsonDocument(root).toJson(QJsonDocument::Indented);
     const QString tmp = path + QStringLiteral(".tmp");
     QFile f(tmp);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        ourLandLogWarn(QStringLiteral("shelf save open fail tmp=%1 err=%2").arg(tmp, f.errorString()));
         return false;
+    }
     if (f.write(json) != json.size()) {
+        ourLandLogWarn(QStringLiteral("shelf save write fail tmp=%1 err=%2").arg(tmp, f.errorString()));
         f.close();
         QFile::remove(tmp);
         return false;

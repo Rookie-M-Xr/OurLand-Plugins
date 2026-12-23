@@ -55,6 +55,7 @@ public slots:
 
 signals:
     void updated();
+    void warningOccurred(const QString &message);
 
 private slots:
     void poll();
