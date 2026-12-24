@@ -78,7 +78,7 @@ def check_manifest_obj(
     host_abi: Tuple[int, int, int],
     host_ver: Tuple[int, int, int],
     is_official: bool,
-    host_d3_abi: Tuple[int, int] = (4, 0),
+    host_d3_abi: Tuple[int, int] = (4, 1),
 ) -> Tuple[List[str], List[str]]:
     errors: List[str] = []
     warnings: List[str] = []
@@ -319,7 +319,7 @@ def main() -> int:
     parser.add_argument("targets", nargs="+", help="插件目录、.zip 文件，或配合 --all 指定父目录")
     parser.add_argument("--all", action="store_true", help="递归扫描目录下所有包含 plugin.json 的子目录")
     parser.add_argument("--host-abi", default="1.0.0", help="目标宿主 ABI 版本（默认 1.0.0）")
-    parser.add_argument("--host-d3-abi", default="4.0", help="目标宿主 D3 原生 ABI 版本（默认 4.0）")
+    parser.add_argument("--host-d3-abi", default="4.1", help="目标宿主 D3 原生 ABI 版本（默认 4.1）")
     parser.add_argument("--host-version", default="1.2.2", help="目标宿主软件版本（默认 1.2.2）")
     args = parser.parse_args()
 

@@ -10,7 +10,7 @@ param(
     [string]$ZipPath = "",
     [string[]]$ScanDirs = @(),
     [string]$HostAbi = "1.0.0",
-    [string]$HostD3Abi = "4.0",
+    [string]$HostD3Abi = "4.1",
     [string]$HostVersion = "1.2.2"
 )
 

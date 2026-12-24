@@ -217,6 +217,11 @@ public:
     {
         Q_UNUSED(pluginDir);
         m_host = host;
+        if (m_host) {
+            m_english = m_host->languageCode().startsWith(QLatin1String("en"), Qt::CaseInsensitive);
+            m_darkTheme = m_host->isDarkTheme();
+            m_accentColor = m_host->accentColor();
+        }
         applySettings(settings);
         if (m_host) {
             m_host->log(OurLandNative::NativeLogLevel::Info,
@@ -246,6 +251,25 @@ public:
             m_host->log(OurLandNative::NativeLogLevel::Info, QStringLiteral("pomodoro unloaded"));
             m_host = nullptr;
         }
+    }
+
+    void onLanguageChanged(const QString &languageCode) override
+    {
+        const bool en = languageCode.startsWith(QLatin1String("en"), Qt::CaseInsensitive);
+        if (m_english != en) {
+            m_english = en;
+            if (m_host)
+                m_host->requestRepaint();
+        }
+    }
+
+    void onThemeChanged(bool darkTheme, const QColor &accentColor) override
+    {
+        m_darkTheme = darkTheme;
+        if (accentColor.isValid())
+            m_accentColor = accentColor;
+        if (m_host)
+            m_host->requestRepaint();
     }
 
     void onSettingsChanged(const QVariantMap &settings) override
@@ -417,7 +441,7 @@ public:
             p.setFont(makeFont(ctx.fontFamily, 10.5, QFont::DemiBold));
             p.setPen(withAlpha(ctx.textColor, 235));
             const int usedSec = qMax(0, int((m_totalMs - m_remainMs + 500) / 1000));
-            const QString label = QStringLiteral("\u5df2\u4e13\u6ce8 %1s").arg(usedSec);
+            const QString label = trText("已专注 %1s", "Focused %1s").arg(usedSec);
             if (ctx.vertical) {
                 p.drawText(L.unified.adjusted(4.0, 28.0, -4.0, -8.0),
                            Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap, label);
@@ -454,7 +478,7 @@ public:
                          qMax(0.0, L.time.right() - 8.0 - (L.ring.right() + 6.0)),
                          L.time.height());
             p.drawText(labelBox, Qt::AlignCenter | Qt::TextSingleLine,
-                       QStringLiteral("\u5f00\u59cb\u4e13\u6ce8"));
+                       trText("开始专注", "Start Focus"));
             p.restore();
         }
 
@@ -483,11 +507,11 @@ public:
                     drawPauseGlyph(QRectF(L.pause.left(), L.pause.top() + 4.0, L.pause.width(), 18.0), true);
                     p.drawText(L.pause.adjusted(2.0, 20.0, -2.0, -4.0),
                                Qt::AlignHCenter | Qt::AlignTop | Qt::TextSingleLine,
-                               QStringLiteral("\u7ee7\u7eed"));
+                               trText("继续", "Resume"));
                 } else {
                     p.drawText(L.pause.adjusted(22.0, 0.0, -6.0, 0.0),
                                Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine,
-                               QStringLiteral("\u7ee7\u7eed"));
+                               trText("继续", "Resume"));
                     drawPauseGlyph(QRectF(L.pause.left() + 4.0, L.pause.top(), 18.0, L.pause.height()), true);
                 }
             } else {
@@ -603,20 +627,20 @@ public:
     {
         QVector<OurLandNative::NativeMenuAction> out;
         if (m_running) {
-            out.append({QStringLiteral("toggle_pause"), QStringLiteral("\u6682\u505c\u4e13\u6ce8")});
-            out.append({QStringLiteral("stop"), QStringLiteral("\u7ed3\u675f\u4e13\u6ce8")});
+            out.append({QStringLiteral("toggle_pause"), trText("暂停专注", "Pause Focus")});
+            out.append({QStringLiteral("stop"), trText("结束专注", "End Focus")});
         } else if (m_paused) {
-            out.append({QStringLiteral("toggle_pause"), QStringLiteral("\u7ee7\u7eed\u4e13\u6ce8")});
-            out.append({QStringLiteral("complete"), QStringLiteral("\u5b8c\u6210\u672c\u6b21\u4e13\u6ce8")});
-            out.append({QStringLiteral("stop"), QStringLiteral("\u9000\u51fa\u4e13\u6ce8")});
+            out.append({QStringLiteral("toggle_pause"), trText("继续专注", "Resume Focus")});
+            out.append({QStringLiteral("complete"), trText("完成本次专注", "Complete Focus")});
+            out.append({QStringLiteral("stop"), trText("退出专注", "Exit Focus")});
         } else if (m_ready) {
-            out.append({QStringLiteral("start"), QStringLiteral("\u5f00\u59cb\u4e13\u6ce8")});
-            out.append({QStringLiteral("stop"), QStringLiteral("\u9000\u51fa\u4e13\u6ce8")});
+            out.append({QStringLiteral("start"), trText("开始专注", "Start Focus")});
+            out.append({QStringLiteral("stop"), trText("退出专注", "Exit Focus")});
         } else if (m_done) {
-            out.append({QStringLiteral("enter_ready"), QStringLiteral("\u518d\u6765\u4e00\u8f6e")});
-            out.append({QStringLiteral("stop"), QStringLiteral("\u9000\u51fa\u4e13\u6ce8")});
+            out.append({QStringLiteral("enter_ready"), trText("再来一轮", "Start Another")});
+            out.append({QStringLiteral("stop"), trText("退出专注", "Exit Focus")});
         } else {
-            out.append({QStringLiteral("enter_ready"), QStringLiteral("\u4e13\u6ce8\u6a21\u5f0f")});
+            out.append({QStringLiteral("enter_ready"), trText("专注模式", "Focus Mode")});
         }
         return out;
     }
@@ -925,7 +949,15 @@ private:
         return Part::None;
     }
 
+    QString trText(const char *zh, const char *en) const
+    {
+        return m_english ? QString::fromUtf8(en) : QString::fromUtf8(zh);
+    }
+
     OurLandNative::INativePluginHost *m_host = nullptr;
+    bool m_english = false;
+    bool m_darkTheme = true;
+    QColor m_accentColor = QColor(255, 140, 40);
     QTimer *m_timer = nullptr;
     QElapsedTimer m_clock;
     QElapsedTimer m_doneClock;

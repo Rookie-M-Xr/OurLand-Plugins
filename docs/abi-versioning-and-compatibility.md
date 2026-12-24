@@ -110,3 +110,18 @@ D2 进程启动后的首条消息为 `initialize`。基于本仓库 `plugin_sdk.
    - **同 `Major` 且 插件 `Minor > 宿主 Minor`**：宿主版本过旧，禁止实例化并在管理页展示「需升级主程序」徽章与升级指引；
    - **不同 `Major`**：主版本不兼容，禁止实例化并在管理页展示「ABI 不兼容」徽章与版本差异说明；
    - `plugin.json` 中的 `d3.abiVersion` 为**可选字段**（推荐写 `"4.0"`）；无论清单声明不兼容还是 DLL 运行时 `ourland_d3_abi_version()` 探测不兼容，宿主均**绝不调用 `create()`**（清单预检不兼容时连 `LoadLibrary` 也不调用），同时在管理页正常显示卡片、锁定启用/预览/设置按钮并保留「卸载」入口。
+
+## D3 ABI 4.1 扩展（主题与语言实时同步）
+
+从 D3 ABI **4.1**（编码 `4001`）起，在严格保持与 4.0 插件向后兼容的前提下（仅在接口类末尾追加带默认实现的虚函数），新增以下宿主/插件双语与主题联动接口：
+
+- **宿主接口 `INativePluginHost`（末尾追加）**：
+  - `virtual QString languageCode() const`：返回宿主当前界面语言码（`"zh-CN"` 或 `"en-US"`）。
+- **插件接口 `INativePlugin`（末尾追加）**：
+  - `virtual void onLanguageChanged(const QString &languageCode)`：宿主设置页切换语言时实时广播（宿主仅对 `pluginAbiMinor >= 1` 的插件调用，确保 4.0 老插件免重编零崩溃）。
+  - `virtual void onThemeChanged(bool darkTheme, const QColor &accentColor)`：宿主切换深浅主题或配色导致主题变化时实时广播。
+- **D2 独立进程插件通知**：
+  - `initialize` 握手消息新增 `host: { language, darkTheme, accentColor }` 字段，并注入 `OURLAND_HOST_LANGUAGE` / `OURLAND_HOST_DARK_THEME` / `OURLAND_HOST_ACCENT_COLOR` 环境变量。
+  - 运行时宿主语言或主题变化时，推送 JSON-RPC 通知 `host.languageChanged` 与 `host.themeChanged`。
+- **插件清单可选英文字段**：
+  - `plugin.json` 支持可选字段 `name_en` 与 `description_en`；宿主在英文界面下优先显示，缺失时自动回退 `name` / `description`。

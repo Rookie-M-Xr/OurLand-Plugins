@@ -22,6 +22,27 @@ inline void ourLandSetShelfLogHost(OurLandNative::INativePluginHost *host)
     ourLandShelfLogHost() = host;
 }
 
+inline bool &ourLandShelfEnglishFlag()
+{
+    static bool s_en = false;
+    return s_en;
+}
+
+inline void ourLandSetShelfLanguage(const QString &languageCode)
+{
+    ourLandShelfEnglishFlag() = languageCode.startsWith(QLatin1String("en"), Qt::CaseInsensitive);
+}
+
+inline bool ourLandShelfIsEnglish()
+{
+    return ourLandShelfEnglishFlag();
+}
+
+inline QString shelfTr(const char *zh, const char *en)
+{
+    return ourLandShelfEnglishFlag() ? QString::fromUtf8(en) : QString::fromUtf8(zh);
+}
+
 inline void ourLandLogDebug(const QString &msg)
 {
     if (auto *h = ourLandShelfLogHost())

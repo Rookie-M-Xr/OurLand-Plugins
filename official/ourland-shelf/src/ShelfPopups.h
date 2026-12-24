@@ -136,7 +136,7 @@ protected:
         title.setWeight(QFont::DemiBold);
         p.setFont(title);
         p.setPen(QColor(240, 242, 246));
-        const QString cap = QStringLiteral("图片预览  %1×%2")
+        const QString cap = shelfTr("图片预览  %1×%2", "Image Preview  %1x%2")
                                 .arg(m_image.width()).arg(m_image.height());
         p.drawText(m_captionBox, Qt::AlignVCenter | Qt::AlignLeft, cap);
 
@@ -151,7 +151,7 @@ protected:
         p.setFont(btnFont);
         p.setPen(QColor(255, 255, 255));
         p.drawText(m_copyBtn, Qt::AlignCenter,
-                   m_copied ? QStringLiteral("已复制") : QStringLiteral("复制"));
+                   m_copied ? shelfTr("已复制", "Copied") : shelfTr("复制", "Copy"));
     }
 
     void keyPressEvent(QKeyEvent *event) override
@@ -421,7 +421,7 @@ public:
         , m_limitToAllowed(limitToAllowed)
         , m_onPick(std::move(onPick))
     {
-        setWindowTitle(QStringLiteral("搜索置物架"));
+        setWindowTitle(shelfTr("搜索置物架", "Search Shelf"));
         setupShelfNativeWindow(this, owner, QSize(520, 460));
 
         auto *root = new QVBoxLayout(this);
@@ -434,13 +434,13 @@ public:
         lay->setContentsMargins(16, 10, 16, 16);
         lay->setSpacing(8);
 
-        auto *title = new QLabel(QStringLiteral("搜索置物架"), card);
+        auto *title = new QLabel(shelfTr("搜索置物架", "Search Shelf"), card);
         title->setObjectName(QStringLiteral("ManageCardTitle"));
         lay->addWidget(title);
 
         m_edit = new QLineEdit(card);
         m_edit->setObjectName(QStringLiteral("ManagePath"));
-        m_edit->setPlaceholderText(QStringLiteral("搜索文件名或路径…"));
+        m_edit->setPlaceholderText(shelfTr("搜索文件名或路径…", "Search filename or path..."));
         connect(m_edit, &QLineEdit::textChanged, this, &ShelfSearchPopup::onTextChanged);
         lay->addWidget(m_edit);
 
@@ -593,7 +593,7 @@ public:
         , m_onRename(std::move(onRename))
         , m_onRemove(std::move(onRemove))
     {
-        setWindowTitle(QStringLiteral("置物架分类"));
+        setWindowTitle(shelfTr("置物架分类", "Shelf Categories"));
         setupShelfNativeWindow(this, owner, QSize(400, 420));
         setMouseTracking(true);
 
@@ -607,12 +607,12 @@ public:
         lay->setContentsMargins(16, 10, 16, 16);
         lay->setSpacing(8);
 
-        auto *title = new QLabel(QStringLiteral("置物架分类"), card);
+        auto *title = new QLabel(shelfTr("置物架分类", "Shelf Categories"), card);
         title->setObjectName(QStringLiteral("ManageCardTitle"));
         lay->addWidget(title);
 
         auto *usage = new QLabel(
-            QStringLiteral("输入分类名，多个用逗号或空格分开，按回车或点「新建」。"),
+            shelfTr("输入分类名，多个用逗号或空格分开，按回车或点「新建」。", "Enter category name(s) separated by comma or space, then press Enter or click Create."),
             card);
         usage->setObjectName(QStringLiteral("ManageCardHint"));
         usage->setWordWrap(true);
@@ -622,10 +622,10 @@ public:
         inputRow->setSpacing(8);
         m_edit = new QLineEdit(card);
         m_edit->setObjectName(QStringLiteral("ManagePath"));
-        m_edit->setPlaceholderText(QStringLiteral("新建分类，多个用逗号/空格分隔"));
+        m_edit->setPlaceholderText(shelfTr("新建分类，多个用逗号/空格分隔", "New category (comma/space separated)"));
         m_edit->setFixedHeight(36);
         connect(m_edit, &QLineEdit::returnPressed, this, [this]() { submitEdit(); });
-        m_create = new QPushButton(QStringLiteral("新建"), card);
+        m_create = new QPushButton(shelfTr("新建", "Create"), card);
         m_create->setCursor(Qt::PointingHandCursor);
         m_create->setDefault(true);
         m_create->setFixedSize(72, 36);
@@ -768,8 +768,8 @@ private:
         if (isCustom(row)) {
             auto *rename = new ShelfIconButton(ShelfIconButton::Kind::Rename, cell);
             auto *remove = new ShelfIconButton(ShelfIconButton::Kind::Remove, cell);
-            rename->setToolTip(QStringLiteral("改名"));
-            remove->setToolTip(QStringLiteral("删除"));
+            rename->setToolTip(shelfTr("改名", "Rename"));
+            remove->setToolTip(shelfTr("删除", "Delete"));
             const int captured = row;
             connect(rename, &QPushButton::clicked, this, [this, captured]() {
                 beginRename(captured);
@@ -802,9 +802,9 @@ private:
             return;
         m_renameIndex = row;
         m_edit->setText(categoryAt(row));
-        m_edit->setPlaceholderText(QStringLiteral("输入新名称，回车或点「确定」"));
+        m_edit->setPlaceholderText(shelfTr("输入新名称，回车或点「确定」", "Enter new name, press Enter or click OK"));
         if (m_create)
-            m_create->setText(QStringLiteral("确定"));
+            m_create->setText(shelfTr("确定", "OK"));
         m_edit->setFocus();
         m_edit->selectAll();
     }
@@ -815,8 +815,8 @@ private:
             return;
         const QString name = categoryAt(row);
         if (QMessageBox::question(
-                this, QStringLiteral("删除分类"),
-                QStringLiteral("删除分类「%1」？该分类下的文件会回到「未分类」。").arg(name),
+                this, shelfTr("删除分类", "Delete Category"),
+                shelfTr("删除分类「%1」？该分类下的文件会回到「未分类」。", "Delete category \"%1\"? Files in it will move to Uncategorized.").arg(name),
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
             != QMessageBox::Yes)
             return;
@@ -870,9 +870,9 @@ private:
     {
         m_renameIndex = -1;
         m_edit->clear();
-        m_edit->setPlaceholderText(QStringLiteral("新建分类，多个用逗号/空格分隔"));
+        m_edit->setPlaceholderText(shelfTr("新建分类，多个用逗号/空格分隔", "New category (comma/space separated)"));
         if (m_create)
-            m_create->setText(QStringLiteral("新建"));
+            m_create->setText(shelfTr("新建", "Create"));
     }
 
     IShelfPopupOwner *m_owner = nullptr;
@@ -968,7 +968,7 @@ public:
         , m_onCategorize(std::move(onCategorize))
         , m_onRemove(std::move(onRemove))
     {
-        setWindowTitle(QStringLiteral("批量处理文件"));
+        setWindowTitle(shelfTr("批量处理文件", "Batch Manage Files"));
         setupShelfNativeWindow(this, owner, QSize(420, 470));
         setMouseTracking(true);
 
@@ -1003,7 +1003,7 @@ public:
         lay->setContentsMargins(16, 10, 16, 16);
         lay->setSpacing(8);
 
-        auto *title = new QLabel(QStringLiteral("批量处理文件"), card);
+        auto *title = new QLabel(shelfTr("批量处理文件", "Batch Manage Files"), card);
         title->setObjectName(QStringLiteral("ManageCardTitle"));
         lay->addWidget(title);
 
@@ -1015,7 +1015,7 @@ public:
             "font-family:'Microsoft YaHei UI';font-size:9.5pt;padding:2px 10px;"
             "qproperty-alignment:AlignCenter;}"));
         m_count->setAlignment(Qt::AlignCenter);
-        m_clear = new QPushButton(QStringLiteral("清除选择"), card);
+        m_clear = new QPushButton(shelfTr("清除选择", "Clear Selection"), card);
         m_clear->setFlat(true);
         m_clear->setCursor(Qt::PointingHandCursor);
         m_clear->setStyleSheet(linkStyle);
@@ -1026,18 +1026,18 @@ public:
 
         m_search = new QLineEdit(card);
         m_search->setObjectName(QStringLiteral("ManagePath"));
-        m_search->setPlaceholderText(QStringLiteral("搜索文件名…"));
+        m_search->setPlaceholderText(shelfTr("搜索文件名…", "Search filename..."));
         connect(m_search, &QLineEdit::textChanged, this, [this]() { applySearchFilter(); });
         lay->addWidget(m_search);
 
         auto *filterRow = new QHBoxLayout();
         filterRow->setSpacing(8);
-        m_selectAll = new QPushButton(QStringLiteral("全选当前视图"), card);
+        m_selectAll = new QPushButton(shelfTr("全选当前视图", "Select All"), card);
         m_selectAll->setFlat(true);
         m_selectAll->setCursor(Qt::PointingHandCursor);
         m_selectAll->setStyleSheet(linkStyle);
         m_filter = new QComboBox(card);
-        m_filter->addItem(QStringLiteral("全部文件"), QString());
+        m_filter->addItem(shelfTr("全部文件", "All Files"), QString());
         m_filter->addItem(QStringLiteral("未分类"), FileShelf::uncategorizedKey());
         for (const QString &c : categories)
             m_filter->addItem(c, c);
@@ -1067,13 +1067,13 @@ public:
 
         auto *actionRow = new QHBoxLayout();
         actionRow->setSpacing(8);
-        auto *targetLab = new QLabel(QStringLiteral("归类到"), card);
+        auto *targetLab = new QLabel(shelfTr("归类到", "Move to"), card);
         m_target = new QComboBox(card);
         m_target->addItem(QStringLiteral("未分类"), QString());
         for (const QString &c : categories)
             m_target->addItem(c, c);
-        m_apply = new QPushButton(QStringLiteral("归类"), card);
-        m_remove = new QPushButton(QStringLiteral("删除"), card);
+        m_apply = new QPushButton(shelfTr("归类", "Move"), card);
+        m_remove = new QPushButton(shelfTr("删除", "Delete"), card);
         m_apply->setStyleSheet(applyStyle);
         m_remove->setStyleSheet(dangerStyle);
         m_apply->setCursor(Qt::PointingHandCursor);
@@ -1098,8 +1098,8 @@ public:
         m_confirmLabel->setStyleSheet(QStringLiteral(
             "QLabel{color:#C2563E;background:transparent;"
             "font-family:'Microsoft YaHei UI';font-size:9.5pt;}"));
-        m_confirmCancel = new QPushButton(QStringLiteral("取消"), m_confirmBar);
-        m_confirmOk = new QPushButton(QStringLiteral("确认删除"), m_confirmBar);
+        m_confirmCancel = new QPushButton(shelfTr("取消", "Cancel"), m_confirmBar);
+        m_confirmOk = new QPushButton(shelfTr("确认删除", "Confirm Delete"), m_confirmBar);
         m_confirmCancel->setStyleSheet(btnStyle);
         m_confirmOk->setStyleSheet(dangerStyle);
         m_confirmCancel->setCursor(Qt::PointingHandCursor);
@@ -1287,13 +1287,13 @@ private:
     void updateUiState()
     {
         const int n = checkedIndexes().size();
-        m_selectAll->setText(allChecked() ? QStringLiteral("全不选")
-                                          : QStringLiteral("全选当前视图"));
-        m_count->setText(QStringLiteral("已选 %1 项").arg(n));
-        m_apply->setText(n > 0 ? QStringLiteral("归类 %1 项").arg(n)
-                               : QStringLiteral("归类"));
-        m_remove->setText(n > 0 ? QStringLiteral("删除 %1 项").arg(n)
-                                : QStringLiteral("删除"));
+        m_selectAll->setText(allChecked() ? shelfTr("全不选", "Deselect All")
+                                          : shelfTr("全选当前视图", "Select All"));
+        m_count->setText(shelfTr("已选 %1 项", "%1 selected").arg(n));
+        m_apply->setText(n > 0 ? shelfTr("归类 %1 项", "Move %1").arg(n)
+                               : shelfTr("归类", "Move"));
+        m_remove->setText(n > 0 ? shelfTr("删除 %1 项", "Delete %1").arg(n)
+                                : shelfTr("删除", "Delete"));
         const bool has = n > 0;
         m_apply->setEnabled(has);
         m_remove->setEnabled(has);
@@ -1303,7 +1303,7 @@ private:
     {
         m_deleteArmed = true;
         m_confirmLabel->setText(
-            QStringLiteral("删除选中的 %1 项？不可撤销").arg(count));
+            shelfTr("删除选中的 %1 项？不可撤销", "Delete %1 selected item(s)? This cannot be undone.").arg(count));
         m_confirmBar->show();
         m_confirmTimer->start(2500);
     }

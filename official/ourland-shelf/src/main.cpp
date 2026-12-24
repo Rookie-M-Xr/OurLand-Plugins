@@ -296,6 +296,11 @@ public:
             armClipboardFileRead();
         });
 
+        if (m_host) {
+            ourLandSetShelfLanguage(m_host->languageCode());
+            m_darkTheme = m_host->isDarkTheme();
+            m_accentColor = m_host->accentColor();
+        }
         onSettingsChanged(settings);
         if (m_host) {
             m_host->log(NativeLogLevel::Info,
@@ -341,6 +346,26 @@ public:
             m_host = nullptr;
         }
         ourLandSetShelfLogHost(nullptr);
+    }
+
+    void onLanguageChanged(const QString &languageCode) override
+    {
+        ourLandSetShelfLanguage(languageCode);
+        if (m_host) {
+            m_host->requestRepaint();
+            m_host->requestFullCardRepaint();
+        }
+    }
+
+    void onThemeChanged(bool darkTheme, const QColor &accentColor) override
+    {
+        m_darkTheme = darkTheme;
+        if (accentColor.isValid())
+            m_accentColor = accentColor;
+        if (m_host) {
+            m_host->requestRepaint();
+            m_host->requestFullCardRepaint();
+        }
     }
 
     void onSettingsChanged(const QVariantMap &settings) override
@@ -520,7 +545,7 @@ public:
             if (fire && m_clipHistory) {
                 m_clipHistory->setEnabled(true);
                 if (m_host)
-                    m_host->showCapsuleToast(QStringLiteral("已开启剪贴板历史（可在插件设置中关闭）"), 3500);
+                    m_host->showCapsuleToast(shelfTr("已开启剪贴板历史（可在插件设置中关闭）", "Clipboard history enabled (can be disabled in plugin settings)"), 3500);
             }
             requestRepaint();
             return true;
@@ -684,10 +709,10 @@ public:
         if (shelfHit >= 0 && m_shelf) {
             QMenu menu(m_host ? m_host->hostWidget() : nullptr);
             const bool pinned = shelfHit < m_shelf->count() && m_shelf->items().at(shelfHit).pinned;
-            menu.addAction(pinned ? QStringLiteral("取消置顶") : QStringLiteral("置顶"),
+            menu.addAction(pinned ? shelfTr("取消置顶", "Unpin") : shelfTr("置顶", "Pin"),
                            this, [this, shelfHit]() { toggleShelfPinAt(shelfHit); });
-            QMenu *catMenu = menu.addMenu(QStringLiteral("归类到"));
-            catMenu->addAction(QStringLiteral("未分类"), this, [this, shelfHit]() {
+            QMenu *catMenu = menu.addMenu(shelfTr("归类到", "Move to Category"));
+            catMenu->addAction(shelfTr("未分类", "Uncategorized"), this, [this, shelfHit]() {
                 if (m_shelf) m_shelf->setCategoryAt(shelfHit, QString());
             });
             for (const QString &c : m_shelf->categories()) {
@@ -695,9 +720,9 @@ public:
                     if (m_shelf) m_shelf->setCategoryAt(shelfHit, c);
                 });
             }
-            menu.addAction(QStringLiteral("管理分类…"), this, [this]() { openShelfCategories(); });
-            menu.addAction(QStringLiteral("批量处理文件…"), this, [this]() { openShelfFileBatch(); });
-            menu.addAction(QStringLiteral("从置物架移除"), this, [this, shelfHit]() { removeShelfItemAt(shelfHit); });
+            menu.addAction(shelfTr("管理分类…", "Manage Categories..."), this, [this]() { openShelfCategories(); });
+            menu.addAction(shelfTr("批量处理文件…", "Batch Manage Files..."), this, [this]() { openShelfFileBatch(); });
+            menu.addAction(shelfTr("从置物架移除", "Remove from Shelf"), this, [this, shelfHit]() { removeShelfItemAt(shelfHit); });
             menu.exec(globalPos);
             return true;
         }
@@ -710,13 +735,13 @@ public:
             if (clipHit < clipItems.size())
                 isImage = (clipItems.at(clipHit).kind == ClipboardHistory::Kind::Image);
             if (isImage) {
-                menu.addAction(QStringLiteral("预览"), this, [this, clipHit]() {
+                menu.addAction(shelfTr("预览", "Preview"), this, [this, clipHit]() {
                     openClipboardImagePreview(clipHit);
                 });
             }
-            menu.addAction(QStringLiteral("复制"), this, [this, clipHit]() { copyClipboardItemAt(clipHit); });
-            menu.addAction(QStringLiteral("置顶"), this, [this, clipHit]() { toggleClipboardPin(clipHit); });
-            menu.addAction(QStringLiteral("删除"), this, [this, clipHit]() { removeClipboardItemAt(clipHit); });
+            menu.addAction(shelfTr("复制", "Copy"), this, [this, clipHit]() { copyClipboardItemAt(clipHit); });
+            menu.addAction(shelfTr("置顶", "Pin"), this, [this, clipHit]() { toggleClipboardPin(clipHit); });
+            menu.addAction(shelfTr("删除", "Delete"), this, [this, clipHit]() { removeClipboardItemAt(clipHit); });
             menu.exec(globalPos);
             return true;
         }
@@ -1365,7 +1390,7 @@ private:
         if (tip.isEmpty())
             tip = it.path;
         if (it.invalid)
-            tip += QStringLiteral("（已失效）");
+            tip += shelfTr("（已失效）", " (Missing)");
         m_host->showTooltip(globalPos, tip);
     }
 
@@ -1383,7 +1408,7 @@ private:
         const auto &it = items.at(index);
         QString tip;
         if (it.kind == ClipboardHistory::Kind::Image) {
-            tip = QStringLiteral("图片 %1×%2（点击预览）").arg(it.image.width()).arg(it.image.height());
+            tip = shelfTr("图片 %1×%2（点击预览）", "Image %1x%2 (click to preview)").arg(it.image.width()).arg(it.image.height());
         } else {
             tip = it.text.left(240);
             if (it.text.size() > 240)
@@ -1395,6 +1420,8 @@ private:
     void paintExpandedTrayImpl(QPainter &p, const FullCardContext &ctx) const;
 
     INativePluginHost *m_host = nullptr;
+    bool m_darkTheme = true;
+    QColor m_accentColor = QColor(255, 140, 40);
     FileShelf *m_shelf = nullptr;
     ClipboardHistory *m_clipHistory = nullptr;
     QTimer *m_shelfWatch = nullptr;
@@ -1459,7 +1486,7 @@ void OurLandShelfPlugin::paintExpandedTrayImpl(QPainter &p, const FullCardContex
     p.setFont(titleFont);
     p.setPen(islandText(230));
     p.drawText(QRectF(shelfPane.left(), shelfPane.top(), shelfPane.width(), kTitleH),
-               Qt::AlignVCenter | Qt::AlignLeft, QStringLiteral("置物架"));
+               Qt::AlignVCenter | Qt::AlignLeft, shelfTr("置物架", "Shelf"));
 
     // Search magnifier at the right end of the shelf title row.
     {
@@ -1610,7 +1637,7 @@ void OurLandShelfPlugin::paintExpandedTrayImpl(QPainter &p, const FullCardContex
             p.setPen(islandText(230));
         else
             p.setPen(QColor(0x1A, 0x1D, 0x22, 230));
-        p.drawText(tiles, Qt::AlignCenter, QStringLiteral("把文件拖到这儿，只记位置"));
+        p.drawText(tiles, Qt::AlignCenter, shelfTr("把文件拖到这儿，只记位置", "Drop files here (links only)"));
     } else {
         if (m_shelfDropHover) {
             QPainterPath glow;
@@ -1722,7 +1749,7 @@ void OurLandShelfPlugin::paintExpandedTrayImpl(QPainter &p, const FullCardContex
     const bool compact = clipboardColumnCompact();
     if (!compact) {
         p.drawText(QRectF(clipPane.left(), clipPane.top(), clipPane.width(), kTitleH),
-                   Qt::AlignVCenter | Qt::AlignLeft, QStringLiteral("剪贴板"));
+                   Qt::AlignVCenter | Qt::AlignLeft, shelfTr("剪贴板", "Clipboard"));
         const QRectF list = clipboardListRect(body);
         p.setClipRect(list.adjusted(0.0, -1.0, 0.0, 1.0));
         const auto items = m_clipHistory->visibleEntries();
@@ -1778,11 +1805,11 @@ void OurLandShelfPlugin::paintExpandedTrayImpl(QPainter &p, const FullCardContex
 
             QString preview;
             if (it.kind == ClipboardHistory::Kind::Image)
-                preview = QStringLiteral("图片 %1×%2").arg(it.image.width()).arg(it.image.height());
+                preview = shelfTr("图片 %1×%2", "Image %1x%2").arg(it.image.width()).arg(it.image.height());
             else
                 preview = it.text.simplified();
             if (preview.isEmpty())
-                preview = QStringLiteral("（空白）");
+                preview = shelfTr("（空白）", "(Empty)");
             const qreal textLeft = isImage ? (clipboardThumbRect(row).right() + 6.0)
                                            : (pin.right() + 6.0);
             const QRectF textBox(textLeft, row.top(),
@@ -1811,11 +1838,11 @@ void OurLandShelfPlugin::paintExpandedTrayImpl(QPainter &p, const FullCardContex
         const bool enabled = m_clipHistory && m_clipHistory->isEnabled();
         if (enabled) {
             p.drawText(clipPane, Qt::AlignVCenter | Qt::AlignLeft,
-                       QStringLiteral("剪贴板  暂无记录"));
+                       shelfTr("剪贴板  暂无记录", "Clipboard  Empty"));
         } else {
             const bool hot = m_hotClipSettings;
-            QString left = QStringLiteral("剪贴板  ");
-            QString link = QStringLiteral("已关闭 · 点击立即开启");
+            QString left = shelfTr("剪贴板  ", "Clipboard  ");
+            QString link = shelfTr("已关闭 · 点击立即开启", "Disabled · Click to enable");
             const QFontMetricsF fm(rowFont);
             const qreal leftW = fm.horizontalAdvance(left);
             p.drawText(clipPane, Qt::AlignVCenter | Qt::AlignLeft, left);

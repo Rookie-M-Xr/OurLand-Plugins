@@ -32,6 +32,11 @@
 using namespace OurLandNative;
 
 namespace {
+inline bool &perfIsEnglish() { static bool s_en = false; return s_en; }
+inline QString perfTr(const char *zh, const char *en) { return perfIsEnglish() ? QString::fromUtf8(en) : QString::fromUtf8(zh); }
+}
+
+namespace {
 
 constexpr qreal kProcRowH = 22.0;
 constexpr qreal kProcRowHCompact = 18.0;
@@ -116,7 +121,7 @@ QFont perfFont(const FullCardContext &ctx, qreal basePt, QFont::Weight weight = 
 QString formatRate(qreal bps)
 {
     if (bps < 0)
-        return QStringLiteral("暂不可用");
+        return perfTr("暂不可用", "N/A");
     const qreal kb = bps / 1024.0;
     const qreal mb = kb / 1024.0;
     if (mb >= 10.0)
@@ -131,7 +136,7 @@ QString formatRate(qreal bps)
 QString formatPercent(bool ok, qreal value)
 {
     if (!ok)
-        return QStringLiteral("暂不可用");
+        return perfTr("暂不可用", "N/A");
     return QStringLiteral("%1%").arg(qBound(0, qRound(value), 100));
 }
 
@@ -548,6 +553,12 @@ public:
     {
         Q_UNUSED(pluginDir);
         m_host = host;
+        if (m_host) {
+            m_english = m_host->languageCode().startsWith(QLatin1String("en"), Qt::CaseInsensitive);
+            perfIsEnglish() = m_english;
+            m_darkTheme = m_host->isDarkTheme();
+            m_accentColor = m_host->accentColor();
+        }
         applySettings(settings, false);
         ensureMetricsThread();
         // Warm up PDH/CPU/Net/Process baselines once on load so the very first card open is instant.
@@ -579,6 +590,30 @@ public:
         if (m_host) {
             m_host->log(NativeLogLevel::Info, QStringLiteral("perf monitor unloaded"));
             m_host = nullptr;
+        }
+    }
+
+    void onLanguageChanged(const QString &languageCode) override
+    {
+        const bool en = languageCode.startsWith(QLatin1String("en"), Qt::CaseInsensitive);
+        if (m_english != en) {
+            m_english = en;
+            perfIsEnglish() = en;
+            if (m_host) {
+                m_host->requestRepaint();
+                m_host->requestFullCardRepaint();
+            }
+        }
+    }
+
+    void onThemeChanged(bool darkTheme, const QColor &accentColor) override
+    {
+        m_darkTheme = darkTheme;
+        if (accentColor.isValid())
+            m_accentColor = accentColor;
+        if (m_host) {
+            m_host->requestRepaint();
+            m_host->requestFullCardRepaint();
         }
     }
 
@@ -718,7 +753,7 @@ public:
 
                 const qreal textLeft = ringBox.right() + 5.0;
                 const qreal textW = qMax(8.0, cell.right() - textLeft);
-                const QString miss = QStringLiteral("暂不可用");
+                const QString miss = perfTr("暂不可用", "N/A");
                 const qreal pctW = ok
                     ? QFontMetricsF(hwPctFont).horizontalAdvance(value) + 2.0
                     : QFontMetricsF(muteFont).horizontalAdvance(miss) + 2.0;
@@ -787,11 +822,11 @@ public:
                 p.setFont(nameFont);
                 p.setPen(textCol(200));
                 p.drawText(QRectF(row.left() + hwStackW + 8.0, row.top(), nameColW, row.height()),
-                           Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, QStringLiteral("网络"));
+                           Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, perfTr("网络", "Network"));
 
                 const QString downLine = s.netValid
                     ? (QStringLiteral("↓ ") + formatRate(s.netDownBps))
-                    : QStringLiteral("暂不可用");
+                    : perfTr("暂不可用", "N/A");
                 const QString upLine = s.netValid ? (QStringLiteral("↑ ") + formatRate(s.netUpBps)) : QString();
                 const qreal downW = QFontMetricsF(netDraw).horizontalAdvance(downLine);
                 const qreal upW = upLine.isEmpty() ? 0.0 : QFontMetricsF(netDraw).horizontalAdvance(upLine);
@@ -831,9 +866,9 @@ public:
                             formatPercent(s.cpuValid, s.cpuPercent), &m_cpuSpark, 0.0, 100.0, QString());
                 paintHwCell(fullRow(1), SysIcon::Gpu, QStringLiteral("GPU"), s.gpuValid, s.gpuPercent,
                             formatPercent(s.gpuValid, s.gpuPercent), &m_gpuSpark, 0.0, 100.0, QString());
-                paintHwCell(fullRow(2), SysIcon::Mem, QStringLiteral("内存"), s.memValid, s.memPercent,
+                paintHwCell(fullRow(2), SysIcon::Mem, perfTr("内存", "Memory"), s.memValid, s.memPercent,
                             formatPercent(s.memValid, s.memPercent), &m_memSpark, 0.0, 100.0, memHint);
-                paintHwCell(fullRow(3), SysIcon::Disk, QStringLiteral("磁盘"), s.diskValid, s.diskPercent,
+                paintHwCell(fullRow(3), SysIcon::Disk, perfTr("磁盘", "Disk"), s.diskValid, s.diskPercent,
                             formatPercent(s.diskValid, s.diskPercent), nullptr, 0.0, 100.0, diskHint);
                 for (int i = 1; i < 5; ++i)
                     drawHairline(leftCol, leftCol.top() + rowH * qreal(i));
@@ -858,9 +893,9 @@ public:
                 {
                     QRectF memCell, diskCell;
                     pairCells(1, &memCell, &diskCell);
-                    paintHwCell(memCell, SysIcon::Mem, QStringLiteral("内存"), s.memValid, s.memPercent,
+                    paintHwCell(memCell, SysIcon::Mem, perfTr("内存", "Memory"), s.memValid, s.memPercent,
                                 formatPercent(s.memValid, s.memPercent), &m_memSpark, 0.0, 100.0, memHint);
-                    paintHwCell(diskCell, SysIcon::Disk, QStringLiteral("磁盘"), s.diskValid, s.diskPercent,
+                    paintHwCell(diskCell, SysIcon::Disk, perfTr("磁盘", "Disk"), s.diskValid, s.diskPercent,
                                 formatPercent(s.diskValid, s.diskPercent), nullptr, 0.0, 100.0, diskHint);
                     drawHairline(leftCol, leftCol.top() + rowH * 2.0);
                 }
@@ -883,7 +918,7 @@ public:
             const qreal titleW = qMax(8.0, cpuChip.left() - header.left() - 6.0);
             p.drawText(QRectF(header.left(), header.top(), titleW, header.height()),
                        Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine,
-                       QFontMetricsF(sectionFont).elidedText(QStringLiteral("进程"), Qt::ElideRight, titleW));
+                       QFontMetricsF(sectionFont).elidedText(perfTr("进程", "Processes"), Qt::ElideRight, titleW));
 
             auto paintChip = [&](const QRectF &r, const QString &label, bool on) {
                 p.setPen(Qt::NoPen);
@@ -894,7 +929,7 @@ public:
                 p.drawText(r, Qt::AlignCenter, label);
             };
             paintChip(cpuChip, QStringLiteral("CPU"), m_processSortCpu);
-            paintChip(memChip, QStringLiteral("内存"), !m_processSortCpu);
+            paintChip(memChip, perfTr("内存", "Memory"), !m_processSortCpu);
 
             const QVector<ProcessEntry> rows = topProcesses(m_snap.processes, m_processSortCpu);
             qreal y = header.bottom();
@@ -903,7 +938,7 @@ public:
                 p.setPen(mutedCol(160));
                 p.drawText(QRectF(procCol.left(), y, procCol.width(), procRowH),
                            Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine,
-                           QStringLiteral("暂无法读取进程占用"));
+                           perfTr("暂无法读取进程占用", "Unable to read processes"));
             } else {
                 for (int i = 0; i < rows.size(); ++i) {
                     const ProcessEntry &e = rows.at(i);
@@ -946,7 +981,7 @@ public:
             p.setFont(sectionFont);
             p.setPen(textCol(170));
             p.drawText(QRectF(battCol.left(), battCol.top(), battCol.width(), panes.titleH),
-                       Qt::AlignVCenter | Qt::AlignLeft, QStringLiteral("设备电量"));
+                       Qt::AlignVCenter | Qt::AlignLeft, perfTr("设备电量", "Device Battery"));
             const QRectF battBody(battCol.left(), battCol.top() + panes.titleH,
                                   battCol.width(), qMax(0.0, battCol.height() - panes.titleH));
             if (m_batteryDevices.isEmpty()) {
@@ -954,7 +989,7 @@ public:
                 p.setFont(muteFont);
                 p.setPen(mutedCol(160));
                 p.drawText(battBody, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextWordWrap,
-                           QStringLiteral("当前没有能读到电量的已连接设备"));
+                           perfTr("当前没有能读到电量的已连接设备", "No connected battery devices"));
             } else {
                 const BatteryStripGeom strip = makeBatteryStrip(panes);
                 const qreal maxOff = strip.maxOffset(m_batteryDevices.size());
@@ -1030,10 +1065,10 @@ public:
             const QVector<ProcessEntry> rows = topProcesses(m_snap.processes, m_processSortCpu);
             if (proc < rows.size()) {
                 const ProcessEntry &e = rows.at(proc);
-                tip = QStringLiteral("%1  CPU %2 · 内存 %3")
+                tip = perfTr("%1  CPU %2 · 内存 %3", "%1  CPU %2 · Mem %3")
                     .arg(e.name,
                          formatPercent(e.cpuValid, e.cpuPercent),
-                         e.memValid ? formatSize(e.memBytes) : QStringLiteral("暂不可用"));
+                         e.memValid ? formatSize(e.memBytes) : perfTr("暂不可用", "N/A"));
             }
         } else if (batt >= 0 && batt < m_batteryDevices.size()) {
             const BatteryDevice &d = m_batteryDevices.at(batt);
@@ -1232,8 +1267,8 @@ private:
                     MessageBeep(MB_ICONWARNING);
 #endif
                 if (m_host) {
-                    const QString name = d.name.isEmpty() ? QStringLiteral("设备") : d.name;
-                    m_host->showCapsuleToast(name + QStringLiteral(" 电量不足"), 4000);
+                    const QString name = d.name.isEmpty() ? perfTr("设备", "Device") : d.name;
+                    m_host->showCapsuleToast(name + perfTr(" 电量不足", " low battery"), 4000);
                 }
             }
         }
@@ -1429,6 +1464,9 @@ private:
     }
 
     INativePluginHost *m_host = nullptr;
+    bool m_english = false;
+    bool m_darkTheme = true;
+    QColor m_accentColor = QColor(255, 140, 40);
     SystemMetrics *m_metrics = nullptr;
     QThread *m_thread = nullptr;
     SystemSnapshot m_snap;

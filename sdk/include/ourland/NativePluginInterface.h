@@ -48,7 +48,7 @@ class QWidget;
 namespace OurLandNative {
 
 #define OURLAND_D3_ABI_MAJOR 4
-#define OURLAND_D3_ABI_MINOR 0
+#define OURLAND_D3_ABI_MINOR 1
 #define OURLAND_D3_MAKE_ABI(major, minor) (((major) * 1000) + (minor))
 #define OURLAND_D3_ABI_VERSION OURLAND_D3_MAKE_ABI(OURLAND_D3_ABI_MAJOR, OURLAND_D3_ABI_MINOR)
 
@@ -156,6 +156,9 @@ public:
 
     // Extended generic helpers (ABI v4.0+): query host minor version for optional capability probing.
     virtual int hostAbiMinor() const { return kNativePluginAbiMinor; }
+
+    // Extended generic helpers (ABI v4.1+): current host UI language code (e.g. "zh-CN", "en-US").
+    virtual QString languageCode() const { return QStringLiteral("zh-CN"); }
 };
 
 class INativePlugin {
@@ -331,6 +334,14 @@ public:
     {
         Q_UNUSED(parent);
         return nullptr;
+    }
+
+    // Extended generic callbacks (ABI v4.1+): live host language & theme synchronization.
+    virtual void onLanguageChanged(const QString &languageCode) { Q_UNUSED(languageCode); }
+    virtual void onThemeChanged(bool darkTheme, const QColor &accentColor)
+    {
+        Q_UNUSED(darkTheme);
+        Q_UNUSED(accentColor);
     }
 };
 
