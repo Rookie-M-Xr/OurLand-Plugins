@@ -5,7 +5,6 @@
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QCheckBox>
-#include <QClipboard>
 #include <QComboBox>
 #include <QCursor>
 #include <QDir>
@@ -45,7 +44,7 @@ struct IShelfPopupOwner {
     virtual ~IShelfPopupOwner() = default;
     virtual QScreen *ownerScreen() const = 0;
     virtual FileShelf *ownerShelf() const = 0;
-    virtual bool copyClipboardPreview(quint64 entryId, const QImage &fallback) = 0;
+    virtual bool copyClipboardPreview(quint64 entryId) = 0;
     virtual void onClipboardPreviewClosed(QWidget *popup) = 0;
     virtual void onShelfSearchClosed(QWidget *popup) = 0;
     virtual void onShelfCategoryClosed(QWidget *popup) = 0;
@@ -62,10 +61,13 @@ inline QFont yahei(QFont base, qreal pt, QFont::Weight w = QFont::Normal) {
 class ClipboardImagePreview final : public QWidget
 {
 public:
-    ClipboardImagePreview(const QImage &image, quint64 entryId, IShelfPopupOwner *owner)
+    ClipboardImagePreview(const QImage &displayImage, int origWidth, int origHeight,
+                          quint64 entryId, IShelfPopupOwner *owner)
         : QWidget(nullptr)
         , m_owner(owner)
-        , m_image(image)
+        , m_image(displayImage)
+        , m_origWidth(origWidth)
+        , m_origHeight(origHeight)
         , m_entryId(entryId)
     {
         setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint
@@ -84,13 +86,8 @@ public:
 
     void copyImage()
     {
-        bool ok = false;
         if (m_owner)
-            ok = m_owner->copyClipboardPreview(m_entryId, m_image);
-        if (!ok) {
-            if (QClipboard *cb = QGuiApplication::clipboard())
-                cb->setImage(m_image);
-        }
+            m_owner->copyClipboardPreview(m_entryId);
         m_copied = true;
         update();
     }
@@ -137,7 +134,7 @@ protected:
         p.setFont(title);
         p.setPen(QColor(240, 242, 246));
         const QString cap = shelfTr("图片预览  %1×%2", "Image Preview  %1x%2")
-                                .arg(m_image.width()).arg(m_image.height());
+                                .arg(m_origWidth).arg(m_origHeight);
         p.drawText(m_captionBox, Qt::AlignVCenter | Qt::AlignLeft, cap);
 
         const bool hot = m_hotCopy;
@@ -252,7 +249,9 @@ private:
     }
 
     IShelfPopupOwner *m_owner = nullptr;
-    QImage m_image;
+    QImage m_image; // display-sized only; never the full-resolution image
+    int m_origWidth = 0;
+    int m_origHeight = 0;
     quint64 m_entryId = 0;
     QRectF m_card;
     QRectF m_captionBox;

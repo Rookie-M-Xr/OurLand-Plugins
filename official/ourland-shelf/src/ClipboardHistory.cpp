@@ -2,7 +2,9 @@
 #include "ClipboardHistory.h"
 
 #include <QClipboard>
+#include <QBuffer>
 #include <QByteArray>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -371,23 +373,24 @@ void appendUniquePaths(QStringList &out, const QStringList &candidates)
 }
 #endif
 
-bool imagesEqual(const QImage &a, const QImage &b)
+// Encode an image into PNG bytes. On failure the output is cleared so callers
+// can treat "empty bytes" as the single error signal.
+bool encodePng(const QImage &image, QByteArray *out)
 {
-    if (a.isNull() || b.isNull())
+    if (image.isNull() || !out)
         return false;
-    if (a.size() != b.size())
+    out->clear();
+    QBuffer buffer(out);
+    if (!buffer.open(QIODevice::WriteOnly))
         return false;
-    if (a.cacheKey() == b.cacheKey())
-        return true;
-    return a == b;
+    const bool ok = image.save(&buffer, "PNG");
+    buffer.close();
+    if (!ok || out->isEmpty()) {
+        out->clear();
+        return false;
+    }
+    return true;
 }
-
-// A persisted item needs its image filename alongside the entry data. Keep
-// this separate so ClipboardHistory::Entry stays unchanged for callers.
-struct PersistedEntry {
-    ClipboardHistory::Entry entry;
-    QString imageFile;
-};
 
 QString clipboardDataDir()
 {
@@ -428,6 +431,11 @@ QString imageFileNameFor(quint64 id)
     return QString::number(id) + QStringLiteral(".png");
 }
 
+QString thumbFileNameFor(quint64 id)
+{
+    return QString::number(id) + QStringLiteral(".thumb.png");
+}
+
 QString safeImageFileName(const QString &raw)
 {
     // The JSON is only written by us, but a damaged file must never make
@@ -438,9 +446,11 @@ QString safeImageFileName(const QString &raw)
     return raw;
 }
 
-QVector<PersistedEntry> readAllPersisted()
+// Read only metadata from clipboard.json. Image bytes stay on disk until
+// load() decides to restore an entry; this keeps the merge in save() cheap.
+QVector<ClipboardHistory::Entry> readAllPersisted()
 {
-    QVector<PersistedEntry> out;
+    QVector<ClipboardHistory::Entry> out;
     const QString path = clipboardStorePath();
     if (path.isEmpty())
         return out;
@@ -462,24 +472,27 @@ QVector<PersistedEntry> readAllPersisted()
         const int kind = o.value(QStringLiteral("kind")).toInt(-1);
         if (kind != 0 && kind != 1)
             continue;
-        PersistedEntry p;
-        p.entry.id = id;
-        p.entry.kind = (kind == 1) ? ClipboardHistory::Kind::Image
-                                   : ClipboardHistory::Kind::Text;
-        p.entry.pinned = o.value(QStringLiteral("pinned")).toBool(false);
-        p.entry.addedAtMs = o.value(QStringLiteral("addedAtMs")).toString().toLongLong(&ok);
+        ClipboardHistory::Entry e;
+        e.id = id;
+        e.kind = (kind == 1) ? ClipboardHistory::Kind::Image
+                             : ClipboardHistory::Kind::Text;
+        e.pinned = o.value(QStringLiteral("pinned")).toBool(false);
+        e.addedAtMs = o.value(QStringLiteral("addedAtMs")).toString().toLongLong(&ok);
         if (!ok)
             continue;
-        if (p.entry.kind == ClipboardHistory::Kind::Text) {
-            p.entry.text = o.value(QStringLiteral("text")).toString();
-            if (p.entry.text.isEmpty())
+        if (e.kind == ClipboardHistory::Kind::Text) {
+            e.text = o.value(QStringLiteral("text")).toString();
+            if (e.text.isEmpty())
                 continue;
         } else {
-            p.imageFile = safeImageFileName(o.value(QStringLiteral("imageFile")).toString());
-            if (p.imageFile.isEmpty())
+            e.imageFile = safeImageFileName(o.value(QStringLiteral("imageFile")).toString());
+            if (e.imageFile.isEmpty())
                 continue;
+            // The JSON schema is unchanged (no thumbFile field): derive it
+            // from the id so legacy entries remain fully compatible.
+            e.thumbFile = thumbFileNameFor(id);
         }
-        out.append(p);
+        out.append(e);
     }
     return out;
 }
@@ -503,25 +516,62 @@ void ClipboardHistory::load(int limit)
         return;
     }
 
-    const QVector<PersistedEntry> persisted = readAllPersisted();
+    const QVector<Entry> persisted = readAllPersisted();
     const QString imagesDir = clipboardImagesDir();
 
     // Consider every id on disk (not just restored ones) so a new entry can
     // never collide with an older item that is still persisted but unloaded.
     quint64 maxId = 0;
-    for (const PersistedEntry &p : persisted)
-        maxId = qMax(maxId, p.entry.id);
+    for (const Entry &e : persisted)
+        maxId = qMax(maxId, e.id);
     m_nextId = maxId + 1;
 
-    for (const PersistedEntry &p : persisted) {
+    for (const Entry &diskEntry : persisted) {
         if (m_entries.size() >= limit)
             break;
-        Entry e = p.entry;
+        Entry e = diskEntry;
         if (e.kind == Kind::Image) {
-            QImage image;
-            if (!image.load(QDir(imagesDir).filePath(p.imageFile)) || image.isNull())
+            QFile f(QDir(imagesDir).filePath(e.imageFile));
+            if (!f.open(QIODevice::ReadOnly))
                 continue; // Missing/corrupt PNG: skip this item only.
-            e.image = image;
+            e.imageData = f.readAll();
+            f.close();
+            if (e.imageData.isEmpty())
+                continue;
+
+            // Dimensions come from the PNG header only; no full decode here.
+            QBuffer buffer(const_cast<QByteArray *>(&e.imageData));
+            if (buffer.open(QIODevice::ReadOnly)) {
+                QImageReader reader(&buffer, "PNG");
+                const QSize size = reader.size();
+                if (size.isValid() && !size.isEmpty()) {
+                    e.imageWidth = size.width();
+                    e.imageHeight = size.height();
+                }
+                buffer.close();
+            }
+            if (e.imageWidth <= 0 || e.imageHeight <= 0)
+                continue;
+            e.contentHash = QCryptographicHash::hash(e.imageData, QCryptographicHash::Md5);
+
+            QFile tf(QDir(imagesDir).filePath(e.thumbFile));
+            if (tf.open(QIODevice::ReadOnly)) {
+                e.thumbData = tf.readAll();
+                tf.close();
+            }
+            if (e.thumbData.isEmpty()) {
+                // Legacy entry with no sidecar: synthesize once in memory.
+                // save() persists the sidecar, so subsequent loads are cheap.
+                const QImage full = decodeImageBytes(e.imageData);
+                if (!full.isNull()) {
+                    const QImage thumb = full.scaled(
+                        QSize(kThumbEdge, kThumbEdge),
+                        Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                    QByteArray thumbBytes;
+                    if (encodePng(thumb, &thumbBytes))
+                        e.thumbData = thumbBytes;
+                }
+            }
         }
         m_entries.append(e);
     }
@@ -538,38 +588,45 @@ void ClipboardHistory::save()
         return;
 
     // Merge disk (which holds items evicted from memory) with the live ring.
-    const QVector<PersistedEntry> disk = readAllPersisted();
-    QHash<quint64, PersistedEntry> byId;
+    const QVector<Entry> disk = readAllPersisted();
+    QHash<quint64, Entry> byId;
     QStringList orphanImages;
-    for (const PersistedEntry &p : disk) {
-        if (m_removedIds.contains(p.entry.id)) {
-            if (p.entry.kind == Kind::Image)
-                orphanImages.append(p.imageFile);
+    for (const Entry &e : disk) {
+        if (m_removedIds.contains(e.id)) {
+            if (e.kind == Kind::Image) {
+                orphanImages.append(e.imageFile);
+                orphanImages.append(e.thumbFile);
+            }
             continue;
         }
-        byId.insert(p.entry.id, p);
+        byId.insert(e.id, e);
     }
     for (const Entry &e : m_entries) {
-        PersistedEntry p;
-        p.entry = e;
-        if (e.kind == Kind::Image)
+        Entry p = e;
+        if (e.kind == Kind::Image) {
             p.imageFile = imageFileNameFor(e.id);
+            p.thumbFile = thumbFileNameFor(e.id);
+        }
         byId.insert(e.id, p); // In-memory copy wins: pin/time may have changed.
     }
 
-    QVector<PersistedEntry> merged;
+    QVector<Entry> merged;
     merged.reserve(byId.size());
     for (auto it = byId.constBegin(); it != byId.constEnd(); ++it)
         merged.append(it.value());
     std::sort(merged.begin(), merged.end(),
-              [](const PersistedEntry &a, const PersistedEntry &b) {
-                  return a.entry.addedAtMs > b.entry.addedAtMs;
+              [](const Entry &a, const Entry &b) {
+                  return a.addedAtMs > b.addedAtMs;
               });
     if (merged.size() > kPersistMax) {
         for (int i = kPersistMax; i < merged.size(); ++i) {
-            const PersistedEntry &p = merged.at(i);
-            if (p.entry.kind == Kind::Image && !p.imageFile.isEmpty())
-                orphanImages.append(p.imageFile);
+            const Entry &p = merged.at(i);
+            if (p.kind == Kind::Image) {
+                if (!p.imageFile.isEmpty())
+                    orphanImages.append(p.imageFile);
+                if (!p.thumbFile.isEmpty())
+                    orphanImages.append(p.thumbFile);
+            }
         }
         merged.resize(kPersistMax);
     }
@@ -578,31 +635,44 @@ void ClipboardHistory::save()
     // unreferenced PNG, never a JSON entry pointing at a missing image.
     // Write via .tmp + rename so a kill mid-write never leaves a half PNG on
     // the real path (which QFile::exists would then treat as complete).
-    for (const PersistedEntry &p : merged) {
-        if (p.entry.kind != Kind::Image || p.entry.image.isNull() || p.imageFile.isEmpty())
+    for (const Entry &p : merged) {
+        if (p.kind != Kind::Image || p.imageData.isEmpty() || p.imageFile.isEmpty())
             continue;
         const QString path = QDir(imagesDir).filePath(p.imageFile);
-        if (QFile::exists(path))
+        if (!QFile::exists(path)) {
+            const QString tmp = path + QStringLiteral(".tmp");
+            if (!ourLandWriteFileFlushed(tmp, p.imageData)) {
+                QFile::remove(tmp);
+                continue;
+            }
+            QFile::remove(path);
+            if (!QFile::rename(tmp, path))
+                QFile::remove(tmp);
+        }
+        if (p.thumbData.isEmpty() || p.thumbFile.isEmpty())
             continue;
-        const QString tmp = path + QStringLiteral(".tmp");
-        if (!p.entry.image.save(tmp, "PNG")) {
-            QFile::remove(tmp);
+        const QString thumbPath = QDir(imagesDir).filePath(p.thumbFile);
+        if (QFile::exists(thumbPath))
+            continue;
+        const QString thumbTmp = thumbPath + QStringLiteral(".tmp");
+        if (!ourLandWriteFileFlushed(thumbTmp, p.thumbData)) {
+            QFile::remove(thumbTmp);
             continue;
         }
-        QFile::remove(path);
-        if (!QFile::rename(tmp, path))
-            QFile::remove(tmp);
+        QFile::remove(thumbPath);
+        if (!QFile::rename(thumbTmp, thumbPath))
+            QFile::remove(thumbTmp);
     }
 
     QJsonArray arr;
-    for (const PersistedEntry &p : merged) {
+    for (const Entry &p : merged) {
         QJsonObject o;
-        o.insert(QStringLiteral("id"), QString::number(p.entry.id));
-        o.insert(QStringLiteral("kind"), p.entry.kind == Kind::Image ? 1 : 0);
-        o.insert(QStringLiteral("text"), p.entry.text);
+        o.insert(QStringLiteral("id"), QString::number(p.id));
+        o.insert(QStringLiteral("kind"), p.kind == Kind::Image ? 1 : 0);
+        o.insert(QStringLiteral("text"), p.text);
         o.insert(QStringLiteral("imageFile"), p.imageFile);
-        o.insert(QStringLiteral("pinned"), p.entry.pinned);
-        o.insert(QStringLiteral("addedAtMs"), QString::number(p.entry.addedAtMs));
+        o.insert(QStringLiteral("pinned"), p.pinned);
+        o.insert(QStringLiteral("addedAtMs"), QString::number(p.addedAtMs));
         arr.append(o);
     }
     QJsonObject root;
@@ -632,6 +702,27 @@ void ClipboardHistory::save()
     }
     m_removedIds.clear();
     ourLandLogDebug(QStringLiteral("clipboard saved n=%1 path=%2").arg(merged.size()).arg(store));
+}
+
+QImage ClipboardHistory::decodeImageBytes(const QByteArray &bytes)
+{
+    if (bytes.isEmpty())
+        return {};
+    // QBuffer needs a non-const QByteArray pointer but ReadOnly mode never
+    // modifies it; const_cast keeps the public API const-correct.
+    QBuffer buffer(const_cast<QByteArray *>(&bytes));
+    if (!buffer.open(QIODevice::ReadOnly))
+        return {};
+    QImageReader reader(&buffer, "PNG");
+    const QSize size = reader.size();
+    if (!size.isValid() || size.isEmpty())
+        return {};
+    const qint64 pixels = qint64(size.width()) * qint64(size.height());
+    if (pixels <= 0 || pixels > kMaxImagePixels)
+        return {};
+    const QImage image = reader.read();
+    buffer.close();
+    return image;
 }
 
 void ClipboardHistory::setEnabled(bool on)
@@ -713,14 +804,23 @@ bool ClipboardHistory::ingestImage(const QImage &image)
 {
     if (image.isNull())
         return false;
-    const qint64 bytes = qint64(image.width()) * qint64(image.height()) * 4;
-    if (bytes > 16 * 1024 * 1024)
+    const qint64 pixels = qint64(image.width()) * qint64(image.height());
+    if (pixels <= 0 || pixels > kMaxImagePixels)
         return false;
+
+    // The decoded QImage lives only in the caller's stack frame. From here on
+    // the entry holds compressed bytes exclusively.
+    QByteArray bytes;
+    if (!encodePng(image, &bytes))
+        return false;
+    if (bytes.size() > kMaxImageBytes)
+        return false;
+    const QByteArray hash = QCryptographicHash::hash(bytes, QCryptographicHash::Md5);
 
     // Same content: move existing to front, keep pin.
     for (int i = 0; i < m_entries.size(); ++i) {
         const Entry &cur = m_entries.at(i);
-        if (cur.kind != Kind::Image || !imagesEqual(cur.image, image))
+        if (cur.kind != Kind::Image || cur.contentHash != hash)
             continue;
         Entry moved = m_entries.takeAt(i);
         moved.addedAtMs = QDateTime::currentMSecsSinceEpoch();
@@ -732,10 +832,21 @@ bool ClipboardHistory::ingestImage(const QImage &image)
     if (!evictForNew(Kind::Image))
         return false;
 
+    const QImage thumb = image.scaled(QSize(kThumbEdge, kThumbEdge),
+                                      Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    QByteArray thumbBytes;
+    encodePng(thumb, &thumbBytes); // failure leaves empty; paint shows a placeholder
+
     Entry e;
     e.id = m_nextId++;
     e.kind = Kind::Image;
-    e.image = image;
+    e.imageData = bytes;
+    e.thumbData = thumbBytes;
+    e.contentHash = hash;
+    e.imageWidth = image.width();
+    e.imageHeight = image.height();
+    e.imageFile = imageFileNameFor(e.id);
+    e.thumbFile = thumbFileNameFor(e.id);
     e.pinned = false;
     e.addedAtMs = QDateTime::currentMSecsSinceEpoch();
     m_entries.prepend(e);
@@ -751,12 +862,19 @@ bool ClipboardHistory::copyEntryById(quint64 id)
     QClipboard *cb = QGuiApplication::clipboard();
     if (!cb)
         return false;
-    if (e->kind == Kind::Text)
+    if (e->kind == Kind::Text) {
         cb->setText(e->text);
-    else if (!e->image.isNull())
-        cb->setImage(e->image);
-    else
+    } else if (!e->imageData.isEmpty()) {
+        // Take a byte copy before decoding; the decoded image is a local that
+        // dies as soon as this function returns.
+        const QByteArray bytes = e->imageData;
+        QImage image = decodeImageBytes(bytes);
+        if (image.isNull())
+            return false;
+        cb->setImage(image);
+    } else {
         return false;
+    }
     rememberOwnSequence();
     return true;
 }

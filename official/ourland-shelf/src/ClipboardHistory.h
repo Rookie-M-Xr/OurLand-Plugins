@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QImage>
 #include <QObject>
 #include <QSet>
@@ -23,6 +24,10 @@ public:
     // read back on startup so image loading stays cheap.
     static constexpr int kPersistMax = 50;
     static constexpr int kLoadLimit = 20;
+    // Images are stored as compressed PNG bytes, never as a resident QImage.
+    static constexpr int kMaxImageBytes = 16 * 1024 * 1024;   // compressed byte cap
+    static constexpr int kMaxImagePixels = 16 * 1024 * 1024;  // decode guard (16MP = 64MiB)
+    static constexpr int kThumbEdge = 128;                    // thumbnail max edge
 
     enum class Kind { Text, Image };
 
@@ -30,10 +35,21 @@ public:
         quint64 id = 0;
         Kind kind = Kind::Text;
         QString text;
-        QImage image;
+        QByteArray imageData;   // full PNG bytes, the source of truth
+        QByteArray thumbData;   // thumbnail PNG bytes (edge <= kThumbEdge)
+        QByteArray contentHash; // MD5(imageData), used for dedup
+        int imageWidth = 0;
+        int imageHeight = 0;
+        QString imageFile;      // "<id>.png"
+        QString thumbFile;      // "<id>.thumb.png"
         bool pinned = false;
         qint64 addedAtMs = 0;
     };
+
+    // Single guarded entry point for every explicit image decode. Reads the
+    // PNG header first and rejects anything above kMaxImagePixels before the
+    // full image is allocated. Used by copyEntryById and the preview.
+    static QImage decodeImageBytes(const QByteArray &bytes);
 
     explicit ClipboardHistory(QObject *parent = nullptr);
 

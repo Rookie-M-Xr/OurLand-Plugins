@@ -6,7 +6,6 @@
 #include "ShelfPopups.h"
 
 #include <QApplication>
-#include <QClipboard>
 #include <QCursor>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -14,10 +13,12 @@
 #include <QFont>
 #include <QFontMetricsF>
 #include <QGuiApplication>
+#include <QHash>
 #include <QMenu>
 #include <QMimeData>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPixmap>
 #include <QPointer>
 #include <QScreen>
 #include <QSet>
@@ -273,6 +274,7 @@ public:
         m_clipHistory = new ClipboardHistory(this);
         m_clipHistory->load();
         connect(m_clipHistory, &ClipboardHistory::changed, this, [this]() {
+            m_clipThumbCache.clear();
             if (m_host)
                 m_host->requestFullCardRepaint();
         });
@@ -808,16 +810,10 @@ public:
     }
     FileShelf *ownerShelf() const override { return m_shelf; }
 
-    bool copyClipboardPreview(quint64 entryId, const QImage &fallback) override
+    bool copyClipboardPreview(quint64 entryId) override
     {
-        if (m_clipHistory && m_clipHistory->copyEntryById(entryId))
-            return true;
-        if (!fallback.isNull()) {
-            if (QClipboard *cb = QGuiApplication::clipboard()) {
-                cb->setImage(fallback);
-                return true;
-            }
-        }
+        if (m_clipHistory && entryId != 0)
+            return m_clipHistory->copyEntryById(entryId);
         return false;
     }
 
@@ -1294,10 +1290,29 @@ private:
         if (index < 0 || index >= items.size())
             return;
         const auto &it = items.at(index);
-        if (it.kind != ClipboardHistory::Kind::Image || it.image.isNull())
+        if (it.kind != ClipboardHistory::Kind::Image || it.imageData.isEmpty())
             return;
+        const QImage full = ClipboardHistory::decodeImageBytes(it.imageData);
+        if (full.isNull())
+            return;
+        // Keep only a display-sized image in the preview widget. The full decode
+        // is a local that dies here; the preview needs no pixel data beyond what
+        // fits on screen.
+        QScreen *screen = ownerScreen();
+        const QRect geometry = screen ? screen->geometry() : QRect(0, 0, 960, 720);
+        const QRectF area = QRectF(geometry).adjusted(24.0, 24.0, -24.0, -24.0);
+        const qreal capH = 32.0, btnH = 36.0, gap = 12.0, pad = 18.0;
+        QSize maxImage(int(area.width() - pad * 2.0),
+                       int(area.height() - pad * 2.0 - capH - btnH - gap * 2.0));
+        if (maxImage.width() < 160)
+            maxImage.setWidth(160);
+        if (maxImage.height() < 120)
+            maxImage.setHeight(120);
+        QImage display = full;
+        if (full.width() > maxImage.width() || full.height() > maxImage.height())
+            display = full.scaled(maxImage, Qt::KeepAspectRatio, Qt::SmoothTransformation);
         if (m_clipPreview) { m_clipPreview->close(); m_clipPreview = nullptr; }
-        auto *preview = new ClipboardImagePreview(it.image, it.id, this);
+        auto *preview = new ClipboardImagePreview(display, it.imageWidth, it.imageHeight, it.id, this);
         m_clipPreview = preview;
         syncPopupInteractionLock();
         preview->show();
@@ -1407,7 +1422,7 @@ private:
         const auto &it = items.at(index);
         QString tip;
         if (it.kind == ClipboardHistory::Kind::Image) {
-            tip = shelfTr("图片 %1×%2（点击预览）", "Image %1x%2 (click to preview)").arg(it.image.width()).arg(it.image.height());
+            tip = shelfTr("图片 %1×%2（点击预览）", "Image %1x%2 (click to preview)").arg(it.imageWidth).arg(it.imageHeight);
         } else {
             tip = it.text.left(240);
             if (it.text.size() > 240)
@@ -1432,6 +1447,9 @@ private:
     QPointer<QWidget> m_shelfCategory;
     QPointer<QWidget> m_shelfFileBatch;
     QPointer<QWidget> m_clipPreview;
+    // Decoded thumbnails are keyed by entry id; cleared on every changed().
+    // mutable: populated lazily from the const paint path.
+    mutable QHash<quint64, QPixmap> m_clipThumbCache;
 
     FullCardContext m_lastCtx;
     bool m_activeVisible = false;
@@ -1783,7 +1801,8 @@ void OurLandShelfPlugin::paintExpandedTrayImpl(QPainter &p, const FullCardContex
             p.drawEllipse(QRectF(pc.x() - 3.0, pin.top() + 1.0, 6.0, 6.0));
             p.drawLine(pc + QPointF(0.0, 2.2), pc + QPointF(0.0, 5.0));
 
-            const bool isImage = (it.kind == ClipboardHistory::Kind::Image && !it.image.isNull());
+            const bool isImage = (it.kind == ClipboardHistory::Kind::Image
+                                  && !it.imageData.isEmpty());
             if (isImage) {
                 const QRectF thumb = clipboardThumbRect(row);
                 QPainterPath tclip;
@@ -1792,19 +1811,39 @@ void OurLandShelfPlugin::paintExpandedTrayImpl(QPainter &p, const FullCardContex
                 p.setPen(Qt::NoPen);
                 p.setBrush(QColor(0, 0, 0, 80));
                 p.drawRect(thumb);
-                const QImage img = it.image.scaled(thumb.size().toSize(),
-                                                   Qt::KeepAspectRatio,
-                                                   Qt::SmoothTransformation);
-                const QRectF dest(thumb.center().x() - img.width() * 0.5,
-                                  thumb.center().y() - img.height() * 0.5,
-                                  img.width(), img.height());
-                p.drawImage(dest, img);
+                // Decode only the small thumbnail bytes; never the full PNG.
+                auto cached = m_clipThumbCache.constFind(it.id);
+                QPixmap pm;
+                if (cached != m_clipThumbCache.constEnd()) {
+                    pm = cached.value();
+                } else if (!it.thumbData.isEmpty()) {
+                    QImage img = QImage::fromData(it.thumbData, "PNG");
+                    if (!img.isNull()) {
+                        const qreal dpr = devicePixelRatioF();
+                        const QSize box = thumb.size().toSize() * dpr;
+                        if (img.size() != box)
+                            img = img.scaled(box, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                        img.setDevicePixelRatio(dpr);
+                        pm = QPixmap::fromImage(img);
+                        if (m_clipThumbCache.size() >= ClipboardHistory::kMaxEntries)
+                            m_clipThumbCache.clear();
+                        m_clipThumbCache.insert(it.id, pm);
+                    }
+                }
+                if (!pm.isNull()) {
+                    const QSizeF logical(pm.width() / pm.devicePixelRatio(),
+                                         pm.height() / pm.devicePixelRatio());
+                    const QRectF dest(thumb.center().x() - logical.width() * 0.5,
+                                      thumb.center().y() - logical.height() * 0.5,
+                                      logical.width(), logical.height());
+                    p.drawPixmap(dest, pm, QRectF(QPointF(0.0, 0.0), logical));
+                }
                 p.setClipRect(clipboardListRect(body).adjusted(0.0, -1.0, 0.0, 1.0));
             }
 
             QString preview;
             if (it.kind == ClipboardHistory::Kind::Image)
-                preview = shelfTr("图片 %1×%2", "Image %1x%2").arg(it.image.width()).arg(it.image.height());
+                preview = shelfTr("图片 %1×%2", "Image %1x%2").arg(it.imageWidth).arg(it.imageHeight);
             else
                 preview = it.text.simplified();
             if (preview.isEmpty())
