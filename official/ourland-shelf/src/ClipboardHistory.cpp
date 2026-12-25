@@ -1,20 +1,24 @@
 #include "ShelfCompat.h"
 #include "ClipboardHistory.h"
-#include "FileShelf.h"
 
 #include <QClipboard>
 #include <QByteArray>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QHash>
+#include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QMimeData>
+#include <QRegularExpression>
+#include <QSet>
 #include <QStandardPaths>
+#include <QUrl>
 #include <algorithm>
 #include <cstring>
 
@@ -315,6 +319,55 @@ QImage copyClipboardImage()
             return img;
     }
     return {};
+}
+
+// QQ/WeChat paste HTML with <img src="file:///..."> for every picture in a
+// message, while CF_HDROP only carries the first one. Extract all of them.
+QStringList imagePathsFromHtmlFormat()
+{
+    QStringList out;
+    const UINT fmt = RegisterClipboardFormatW(L"HTML Format");
+    if (!fmt || !IsClipboardFormatAvailable(fmt))
+        return out;
+    HANDLE data = GetClipboardData(fmt);
+    if (!data)
+        return out;
+    const SIZE_T sz = GlobalSize(data);
+    if (sz == 0 || sz > SIZE_T(64 * 1024 * 1024))
+        return out;
+    const char *p = static_cast<const char *>(GlobalLock(data));
+    if (!p)
+        return out;
+    const QString html = QString::fromUtf8(
+        p, int(qMin<SIZE_T>(sz, SIZE_T(0x7fffffff))));
+    GlobalUnlock(data);
+
+    static const QRegularExpression imgRe(
+        QStringLiteral(R"(<img\b[^>]*\bsrc\s*=\s*["']file:///([^"']+)["'])"),
+        QRegularExpression::CaseInsensitiveOption);
+    QRegularExpressionMatchIterator it = imgRe.globalMatch(html);
+    while (it.hasNext()) {
+        QString path = QUrl::fromPercentEncoding(it.next().captured(1).toUtf8());
+        path.replace(QLatin1Char('/'), QLatin1Char('\\'));
+        if (!path.isEmpty())
+            out.append(path);
+    }
+    return out;
+}
+
+void appendUniquePaths(QStringList &out, const QStringList &candidates)
+{
+    // Windows paths are case-insensitive; lower-cased keys preserve order.
+    QSet<QString> seen;
+    for (const QString &path : out)
+        seen.insert(path.toLower());
+    for (const QString &path : candidates) {
+        const QString key = path.toLower();
+        if (seen.contains(key))
+            continue;
+        seen.insert(key);
+        out.append(path);
+    }
 }
 #endif
 
@@ -656,6 +709,40 @@ bool ClipboardHistory::evictForNew(Kind kind)
     return true;
 }
 
+bool ClipboardHistory::ingestImage(const QImage &image)
+{
+    if (image.isNull())
+        return false;
+    const qint64 bytes = qint64(image.width()) * qint64(image.height()) * 4;
+    if (bytes > 16 * 1024 * 1024)
+        return false;
+
+    // Same content: move existing to front, keep pin.
+    for (int i = 0; i < m_entries.size(); ++i) {
+        const Entry &cur = m_entries.at(i);
+        if (cur.kind != Kind::Image || !imagesEqual(cur.image, image))
+            continue;
+        Entry moved = m_entries.takeAt(i);
+        moved.addedAtMs = QDateTime::currentMSecsSinceEpoch();
+        m_entries.prepend(moved);
+        emit changed();
+        return true;
+    }
+
+    if (!evictForNew(Kind::Image))
+        return false;
+
+    Entry e;
+    e.id = m_nextId++;
+    e.kind = Kind::Image;
+    e.image = image;
+    e.pinned = false;
+    e.addedAtMs = QDateTime::currentMSecsSinceEpoch();
+    m_entries.prepend(e);
+    emit changed();
+    return true;
+}
+
 bool ClipboardHistory::copyEntryById(quint64 id)
 {
     const Entry *e = entryById(id);
@@ -709,80 +796,78 @@ bool ClipboardHistory::ingest(void *hwnd)
     const quint32 seq = GetClipboardSequenceNumber();
     const bool own = isOwnSequence(seq);
     const bool excluded = clipboardIsExcluded();
-    const bool hasFiles = IsClipboardFormatAvailable(CF_HDROP) != FALSE;
-
-    // QQ/WeChat put a CF_HDROP file path beside the pixel data when a picture
-    // is copied. Probe the image up front so a picture is treated as an image
-    // copy (clipboard history) instead of a file drop (the shelf).
-    QImage image;
     const bool historyOk = m_enabled && !own && !excluded;
-    if (historyOk && hasFiles)
-        image = copyClipboardImage();
-    const bool imageCopy = !image.isNull();
 
-    QStringList files;
-    if (!own && hasFiles && !imageCopy) {
-        auto *drop = static_cast<HDROP>(GetClipboardData(CF_HDROP));
-        files = pathsFromHDrop(drop);
-    }
-
+    // All clipboard reads happen while OpenClipboard is held. HTML Format
+    // carries every picture in a QQ/WeChat message; CF_HDROP is only a
+    // fallback for image files and never adds anything to the shelf.
+    QStringList imgPaths;
+    QImage image;
     int textBytes = 0;
     QString text;
-    const bool wantHistory = historyOk && (!hasFiles || imageCopy);
-    if (wantHistory) {
-        text = readUnicodeText(&textBytes);
-        if (textBytes > kMaxTextBytes)
-            text.clear();
-        else if (text.isEmpty() && image.isNull())
-            image = copyClipboardImage();
+    if (historyOk) {
+        appendUniquePaths(imgPaths, imagePathsFromHtmlFormat());
+        if (imgPaths.isEmpty() && IsClipboardFormatAvailable(CF_HDROP)) {
+            auto *drop = static_cast<HDROP>(GetClipboardData(CF_HDROP));
+            const QList<QByteArray> supported = QImageReader::supportedImageFormats();
+            QStringList candidates;
+            for (const QString &path : pathsFromHDrop(drop)) {
+                if (supported.contains(QFileInfo(path).suffix().toLower().toUtf8()))
+                    candidates.append(path);
+            }
+            appendUniquePaths(imgPaths, candidates);
+        }
+        if (imgPaths.isEmpty()) {
+            text = readUnicodeText(&textBytes);
+            if (textBytes > kMaxTextBytes)
+                text.clear();
+            else if (text.isEmpty())
+                image = copyClipboardImage();
+        }
     }
     CloseClipboard();
 
-    if (!files.isEmpty() && m_shelf)
-        m_shelf->addPaths(files);
-
-    if (!wantHistory)
+    if (!historyOk)
         return true;
+
+    if (!imgPaths.isEmpty()) {
+        // ingestImage() prepends: reverse order keeps the first picture first.
+        for (int i = imgPaths.size() - 1; i >= 0; --i) {
+            QImage img;
+            if (!img.load(imgPaths.at(i)) || img.isNull())
+                continue;
+            ingestImage(img);
+        }
+        return true;
+    }
+
     if (textBytes > kMaxTextBytes)
         return true;
-
-    const bool isText = !text.isEmpty();
-    const bool isImage = !isText && !image.isNull();
-    if (!isText && !isImage)
-        return true;
-    if (isImage) {
-        const qint64 bytes = qint64(image.width()) * qint64(image.height()) * 4;
-        if (bytes > 16 * 1024 * 1024)
+    if (!text.isEmpty()) {
+        // Same content: move existing to front, keep pin.
+        for (int i = 0; i < m_entries.size(); ++i) {
+            const Entry &cur = m_entries.at(i);
+            if (cur.kind != Kind::Text || cur.text != text)
+                continue;
+            Entry moved = m_entries.takeAt(i);
+            moved.addedAtMs = QDateTime::currentMSecsSinceEpoch();
+            m_entries.prepend(moved);
+            emit changed();
             return true;
-    }
-
-    // Same content: move existing to front, keep pin.
-    for (int i = 0; i < m_entries.size(); ++i) {
-        const Entry &cur = m_entries.at(i);
-        const bool same = isText
-            ? (cur.kind == Kind::Text && cur.text == text)
-            : (cur.kind == Kind::Image && imagesEqual(cur.image, image));
-        if (!same)
-            continue;
-        Entry moved = m_entries.takeAt(i);
-        moved.addedAtMs = QDateTime::currentMSecsSinceEpoch();
-        m_entries.prepend(moved);
+        }
+        if (!evictForNew(Kind::Text))
+            return true;
+        Entry e;
+        e.id = m_nextId++;
+        e.kind = Kind::Text;
+        e.text = text;
+        e.pinned = false;
+        e.addedAtMs = QDateTime::currentMSecsSinceEpoch();
+        m_entries.prepend(e);
         emit changed();
-        return true;
+    } else if (!image.isNull()) {
+        ingestImage(image);
     }
-
-    if (!evictForNew(isImage ? Kind::Image : Kind::Text))
-        return true;
-
-    Entry e;
-    e.id = m_nextId++;
-    e.kind = isImage ? Kind::Image : Kind::Text;
-    e.text = text;
-    e.image = image;
-    e.pinned = false;
-    e.addedAtMs = QDateTime::currentMSecsSinceEpoch();
-    m_entries.prepend(e);
-    emit changed();
     return true;
 #else
     Q_UNUSED(hwnd);

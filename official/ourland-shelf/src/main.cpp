@@ -271,7 +271,6 @@ public:
         });
 
         m_clipHistory = new ClipboardHistory(this);
-        m_clipHistory->setFileShelf(m_shelf);
         m_clipHistory->load();
         connect(m_clipHistory, &ClipboardHistory::changed, this, [this]() {
             if (m_host)

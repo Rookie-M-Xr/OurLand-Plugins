@@ -8,8 +8,6 @@
 #include <QVector>
 #include <QtGlobal>
 
-class FileShelf;
-
 // #41: clipboard history with local persistence. The in-memory ring keeps
 // kMaxEntries items; clipboard.json accumulates up to kPersistMax items on
 // disk and only the newest kLoadLimit items are restored at startup.
@@ -43,7 +41,6 @@ public:
     // damaged files are ignored; no changed() is emitted here.
     void load(int limit = kLoadLimit);
 
-    void setFileShelf(FileShelf *shelf) { m_shelf = shelf; }
     void setEnabled(bool on);
     bool isEnabled() const { return m_enabled; }
 
@@ -66,13 +63,13 @@ signals:
 
 private:
     bool evictForNew(Kind kind);
+    bool ingestImage(const QImage &image);
     void rememberOwnSequence();
     bool isOwnSequence(quint32 seq) const;
     // Merge the in-memory ring with everything already on disk and flush the
     // result. Connected to changed(), so every state change is persisted.
     void save();
 
-    FileShelf *m_shelf = nullptr;
     QVector<Entry> m_entries;
     bool m_enabled = false;
     quint64 m_nextId = 1;
