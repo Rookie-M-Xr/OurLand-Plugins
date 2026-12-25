@@ -9,6 +9,7 @@
   "repository": "https://github.com/Rookie-M-Xr/OurLand-Plugins",
   "homepage": "https://github.com/Rookie-M-Xr/OurLand-Plugins/tree/main/official/ourland-perf",
   "license": "MIT",
+  "icon": "icon.png",
   "minHostVersion": "1.2.2",
   "description": "原生动态库（D3）设备性能看板：独立后台线程实时采集 CPU、GPU、内存、磁盘、网络速率、Top 5 进程占用与外设设备电量，在毛玻璃展开大卡上同页自绘呈现。",
   "description_en": "Native (D3) system performance dashboard showing live CPU, GPU, memory, disk, network throughput, Top 5 processes, and wireless peripheral battery levels.",

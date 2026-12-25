@@ -9,6 +9,7 @@
   "repository": "https://github.com/Rookie-M-Xr/OurLand-Plugins",
   "homepage": "https://github.com/Rookie-M-Xr/OurLand-Plugins/tree/main/official/ourland-pomodoro",
   "license": "MIT",
+  "icon": "icon.png",
   "minHostVersion": "1.2.2",
   "description": "原生动态库（D3）番茄专注倒计时：完整保留收起态胶囊液态分体展开、圆环进度、按压回弹与暂停/继续/结束交互动效；专注时长在插件「设置」中调整。",
   "description_en": "Native (D3) Pomodoro focus timer with liquid split capsule animation, ring progress, press-bounce physics, and quick pause/resume/stop controls.",

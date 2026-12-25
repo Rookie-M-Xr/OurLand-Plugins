@@ -9,6 +9,7 @@
   "repository": "https://github.com/Rookie-M-Xr/OurLand-Plugins",
   "homepage": "https://github.com/Rookie-M-Xr/OurLand-Plugins/tree/main/official/ourland-shelf",
   "license": "MIT",
+  "icon": "icon.png",
   "minHostVersion": "1.2.2",
   "description": "原生动态库（D3）文件暂存置物架与剪贴板历史：支持拖入暂存、分类筛选、批量管理、剪贴板图文历史与拖出到外部应用。",
   "description_en": "Native (D3) file staging shelf and clipboard history with drag-in/drag-out, categories, batch management, and instant text/image preview.",
